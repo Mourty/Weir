@@ -11,7 +11,7 @@ use crate::prefs::MeterNumber;
 use crate::{theme, widgets};
 use egui::{pos2, vec2, Rect, Sense, Ui};
 use std::time::{Duration, Instant};
-use weir_protocol::{Meters, StripOrBus, METER_FLOOR_DB};
+use weir_protocol::{Meters, MixerState, StripOrBus, METER_FLOOR_DB};
 
 /// How fast a meter falls, in dB per second.
 const METER_FALL: f32 = 50.0;
@@ -23,9 +23,10 @@ const PEAK_FALL: f32 = 30.0;
 /// that loud has clipped on the way in, and anything else will clip the
 /// hardware it ends up on.
 const STRIP_CLIP_DB: f32 = -0.01;
-/// A bus lights it only when it goes over full scale. A limiter with its
-/// ceiling at 0 dB holds the bus at exactly full scale, which does not clip.
-const BUS_CLIP_DB: f32 = 0.01;
+/// A bus lights it only when it goes over full scale, and so does a strip
+/// with its limiter on. A limiter with its ceiling at 0 dB holds the sound at
+/// exactly full scale, which does not clip.
+const OVER_CLIP_DB: f32 = 0.01;
 /// How fast the limiter's and compressor's gain reduction displays recover,
 /// in dB per second.
 const REDUCTION_RECOVERY: f32 = 20.0;
@@ -208,20 +209,24 @@ impl App {
     }
 
     /// Take in a new set of readings: the meters, the clip lights, and what
-    /// each gate, compressor, limiter and ducking is doing.
-    pub(super) fn take_meters(&mut self, m: &Meters) {
+    /// each gate, compressor, limiter and ducking is doing. `mixer` says
+    /// which strips have their limiter on.
+    pub(super) fn take_meters(&mut self, m: &Meters, mixer: &MixerState) {
+        let now = Instant::now();
         for (id, v) in &m.strips {
             let target = StripOrBus::Strip(*id);
             self.meters.entry(target).or_default().feed(v);
-            if v.iter().any(|&db| db >= STRIP_CLIP_DB) {
-                self.clips.insert(target);
+            let limited = mixer.strip(*id).is_some_and(|s| s.limiter.enabled);
+            let clip = if limited { OVER_CLIP_DB } else { STRIP_CLIP_DB };
+            if v.iter().any(|&db| db >= clip) {
+                self.clips.insert(target, now);
             }
         }
         for (id, v) in &m.buses {
             let target = StripOrBus::Bus(*id);
             self.meters.entry(target).or_default().feed(v);
-            if v.iter().any(|&db| db > BUS_CLIP_DB) {
-                self.clips.insert(target);
+            if v.iter().any(|&db| db > OVER_CLIP_DB) {
+                self.clips.insert(target, now);
             }
         }
         // Displays jump to a higher level or deeper reduction straight

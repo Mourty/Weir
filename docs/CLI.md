@@ -109,6 +109,8 @@ are. It prints the strip as it is afterwards.
 | `--layout LAYOUT` | `mono`, `stereo`, `quad`, `5.1`, `7.1`, or the speakers in order, such as `"FL FR LFE"`. |
 | `--upmix off\|center\|all\|passive` | How it plays on buses with more speakers than it has channels: its own speakers only, the center speaker too, every speaker (all-channel stereo), or passive surround decoding. |
 | `--subwoofer on\|off` | Also play its bass on the subwoofer of buses that have one. |
+| `--clip-light on\|off\|toggle` | The CLIP light under its fader. |
+| `--clip-clear-after SECONDS` | How long the CLIP light stays lit after the last time the strip went over 0 dB, 0.5 to 600, or `0` to keep it lit until clicked. |
 
 **Effects**
 
@@ -154,6 +156,7 @@ weirctl strip Music --gain-by 2
 weirctl strip Mic --mute toggle
 weirctl strip Music --pan -0.3 --color teal
 weirctl strip Browser --name Chat
+weirctl strip Mic --clip-clear-after 5     # the CLIP light goes out by itself
 weirctl strip Mic --device alsa_input.usb-Blue_Yeti-00.analog-stereo
 weirctl strip Mic --denoise on --gate on --gate-threshold -40
 weirctl strip Mic --comp on --comp-threshold -24 --comp-ratio 4 --comp-lift auto
@@ -177,6 +180,7 @@ Changes a bus, and prints it as it is afterwards.
 | `--delay MS` | Hold the bus's output back by this many milliseconds, 0 to 500, to line it up with a bus that plays later, such as a Bluetooth speaker. |
 | `--delay-by MS` | Move the delay by this many milliseconds, such as 5 or -5. |
 | `--name NAME`, `--color COLOR`, `--layout LAYOUT` | As for strips. |
+| `--clip-light on\|off\|toggle`, `--clip-clear-after SECONDS` | The CLIP light, as for strips. |
 | `--device NAME` | For a hardware bus, the device to play to; `none` for none. |
 | `--eq on\|off` | The equalizer. |
 | `--limiter on\|off` | The safety limiter, which keeps the bus from going over its ceiling. |
@@ -193,6 +197,7 @@ Changes a bus, and prints it as it is afterwards.
 ```sh
 weirctl bus A1 --gain -3
 weirctl bus Speakers --mute toggle
+weirctl bus A1 --clip-light off
 weirctl bus "Stream Mic" --limiter on --limiter-ceiling -1
 weirctl bus A1 --delay 180      # wait for a Bluetooth speaker
 weirctl bus A1 --delay-by -5    # a little less

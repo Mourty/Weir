@@ -84,6 +84,7 @@ pub(super) fn undo_step(req: &Request, m: &MixerState) -> Option<Step> {
                 ["layout"] => format!("{name} channel layout"),
                 ["device"] => format!("{name} device"),
                 ["color"] => format!("{name} color"),
+                ["clip_light"] => format!("{name} CLIP light"),
                 ["sends"] => match p.sends.as_ref().and_then(|s| s.keys().next()) {
                     Some(b) => format!("{name} level in {}", bus(*b)),
                     None => format!("{name} levels"),
@@ -120,6 +121,7 @@ pub(super) fn undo_step(req: &Request, m: &MixerState) -> Option<Step> {
                 ["layout"] => format!("{name} channel layout"),
                 ["device"] => format!("{name} device"),
                 ["color"] => format!("{name} color"),
+                ["clip_light"] => format!("{name} CLIP light"),
                 ["eq"] => format!("{name} equalizer"),
                 ["limiter"] => format!("{name} limiter"),
                 ["downmix"] => format!("{name} downmix"),

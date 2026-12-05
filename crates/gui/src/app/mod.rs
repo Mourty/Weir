@@ -70,7 +70,7 @@ use egui::Frame;
 use history::Toast;
 use library::{LibraryConfirm, LibraryKind};
 use meters::MeterDisplay;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use weir_protocol::crash::Locked;
@@ -92,6 +92,8 @@ enum Key {
     /// A strip's or bus's limiter.
     Ceiling(StripOrBus),
     Release(StripOrBus),
+    /// How long a strip's or bus's CLIP light stays lit.
+    ClipClear(StripOrBus),
     BusDelay(BusId),
     AppVolume(u32),
 }
@@ -237,8 +239,8 @@ pub struct App {
     main_menu_pass: u64,
     main_menu_opens: u64,
     /// Strips and buses that have clipped since their CLIP light was last
-    /// cleared.
-    clips: HashSet<StripOrBus>,
+    /// cleared, and when they last did.
+    clips: HashMap<StripOrBus, Instant>,
     /// How far each strip's and bus's limiter is turning it down, as
     /// displayed: it jumps to a new reduction and recovers slowly, so short
     /// bursts are still readable.
@@ -314,7 +316,7 @@ impl App {
             gate_views: HashMap::new(),
             comp_views: HashMap::new(),
             duck_views: HashMap::new(),
-            clips: HashSet::new(),
+            clips: HashMap::new(),
             toast: None,
             export_window: None,
             import_window: None,
@@ -592,6 +594,14 @@ fn key_request(key: Key, v: f32) -> Request {
             ..Default::default()
         }
         .to(target),
+        Key::ClipClear(target) => CommonPatch {
+            clip_light: Some(ClipLightPatch {
+                clear_after_s: Some(v),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+        .to(target),
         Key::BusDelay(id) => Request::SetBus(BusPatch {
             id,
             delay_ms: Some(v),
@@ -676,7 +686,7 @@ impl eframe::App for App {
         }
         if let Some((m, seq)) = meters {
             self.last_meter_seq = seq;
-            self.take_meters(&m);
+            self.take_meters(&m, &state.mixer);
         }
         self.animate_meters(dt, now);
 

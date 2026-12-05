@@ -158,6 +158,7 @@ fn strip_patch(a: StripArgs, m: &MixerState) -> Result<StripPatch> {
         layout: a.layout.as_deref().map(parse_layout).transpose()?,
         device: device_patch(a.device),
         color: a.color.as_deref().map(parse_color_arg).transpose()?,
+        clip_light: clip_light_patch(a.clip_light.as_deref(), a.clip_clear_after)?,
         sends: None,
         upmix: a.upmix.as_deref().map(parse_upmix).transpose()?,
         subwoofer: flag(a.subwoofer.as_deref())?,
@@ -169,6 +170,15 @@ fn strip_patch(a: StripArgs, m: &MixerState) -> Result<StripPatch> {
         denoise: some_unless_default(denoise),
         insert: some_unless_default(insert),
     })
+}
+
+/// The change to a CLIP light that `--clip-light` and `--clip-clear-after`
+/// ask for, if any.
+fn clip_light_patch(on: Option<&str>, clear_after: Option<f32>) -> Result<Option<ClipLightPatch>> {
+    Ok(some_unless_default(ClipLightPatch {
+        enabled: flag(on)?,
+        clear_after_s: clear_after,
+    }))
 }
 
 pub fn bus(c: &mut Client, a: BusArgs, json: bool) -> Result<()> {
@@ -209,6 +219,7 @@ pub fn bus(c: &mut Client, a: BusArgs, json: bool) -> Result<()> {
         layout: a.layout.as_deref().map(parse_layout).transpose()?,
         device: device_patch(a.device),
         color: a.color.as_deref().map(parse_color_arg).transpose()?,
+        clip_light: clip_light_patch(a.clip_light.as_deref(), a.clip_clear_after)?,
         eq: eq_switch(a.eq.as_deref())?,
         limiter: some_unless_default(limiter),
         downmix: some_unless_default(downmix),

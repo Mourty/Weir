@@ -208,14 +208,16 @@ From top to bottom:
   strip's safety limiter is on (see
   [Safety limiter](#safety-limiter-and-clip-lights)).
 * **CLIP**, the level, and **LIM**. The level can be typed into. CLIP
-  lights up, and stays lit until clicked, when the strip reaches full
-  scale: something is too loud and will distort. LIM lights while the
-  strip's limiter is holding it down; click it for the limiter's settings.
+  lights up when the strip reaches full scale: something is too loud and
+  will distort (see [clip lights](#safety-limiter-and-clip-lights)). LIM
+  lights while the strip's limiter is holding it down; click it for the
+  limiter's settings.
 * **Effect switches**: **NS**, **Gate** and **EQ**, and **⚙**, which opens
   the strip's settings window. See [Effects](#effects).
 * **M** (mute), **S** (solo) and **…**, a menu with the settings window,
   the channel layout, moving and coloring the strip, resetting the fader
-  and pan, its [hotkeys](#hotkeys), the safety limiter, and removing it.
+  and pan, its [hotkeys](#hotkeys), its CLIP light, the safety limiter,
+  and removing it.
 
 ### A bus
 
@@ -232,8 +234,7 @@ From top to bottom:
 * **CLIP**, the level, and **LIM**, which lights while the limiter is
   holding the bus down.
 * **EQ** and **⚙**, and **M** (mute), **mono** and **…**, a menu like a
-  strip's that also holds the safety limiter and the
-  [delay](#bus-delay).
+  strip's that also holds the [delay](#bus-delay).
 
 ## Who hears what
 
@@ -440,6 +441,19 @@ the ceiling makes the limiter work harder rather than the strip louder.
 The **CLIP** light under every fader lights up when that strip or bus goes
 over full scale, the loudest a sound card or a recording can carry, and
 stays lit until you click it, so you notice even if you looked away.
+Right-click it, or open **CLIP light** in the strip's or bus's **…** menu,
+to change that for that strip or bus alone:
+
+* **Goes out after** a number of seconds, from half a second to ten
+  minutes, counted from the last time it went over: it stays lit while the
+  strip keeps clipping, and goes out once it has been fine for that long.
+* **Stays lit until clicked**, as it starts.
+* Untick **CLIP light** to have none at all, for a strip that is meant to
+  be loud, say. Its place stays empty; right-click there to bring it back.
+
+These choices are part of the [setup](#scenes-and-setups), like colors.
+A strip with its limiter on lights CLIP only when it goes over full scale,
+as a bus does, not when the limiter holds it at exactly 0 dB.
 
 ### Bus delay
 
@@ -599,8 +613,8 @@ The **Scenes** and **Setups** menus at the top keep what you set up, in two
 halves:
 
 * **Setups** keep what is there: which strips and buses there are, in
-  which order, and their devices, layouts, names, colors and external
-  effects. Nothing about how they sound. Make one for each place or set of
+  which order, and their devices, layouts, names, colors, CLIP lights and
+  external effects. Nothing about how they sound. Make one for each place or set of
   hardware: "Desk", "Headset", "Laptop".
 * **Scenes** keep how it sounds: every fader, mute, route, route level and
   effect, and a bus's delay. Make one for each thing you do: "Gaming",
@@ -1162,7 +1176,7 @@ next time Weir starts.
 | | right-click | the level in that mix, or a hotkey |
 | Fader, M, S, mono | right-click | add a hotkey, or change one already on it |
 | NS, Gate, EQ | click / right-click | switch / open the settings window |
-| CLIP | click | clear it |
+| CLIP | click / right-click | clear it / how it clears, or switch it off |
 | LIM | click / right-click | the limiter's settings / quick menu |
 | Ceiling triangle | drag, scroll, double-click | ceiling; 0.5 dB steps; back to -1 dB |
 | | right-click | the limiter's quick menu |

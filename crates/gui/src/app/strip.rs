@@ -50,7 +50,8 @@ impl App {
                     self.name_editor(ui, state, target, &s.name);
                     self.strip_source_band(ui, state, s, inner_w);
                     self.strip_fader_row(ui, state, s, lay, inner_w);
-                    self.readout_row(ui, inner_w, target, &s.limiter, |this, ui| {
+                    let lights = (&s.clip_light, &s.limiter);
+                    self.readout_row(ui, inner_w, target, lights, |this, ui| {
                         this.strip_readout(ui, state, s);
                     });
                     self.strip_fx_row(ui, s, inner_w);
@@ -430,6 +431,7 @@ impl App {
         ui.menu_button("Hotkeys", |ui| {
             self.hotkey_items(ui, state, Simple::new(target, state).with(Action::Mute));
         });
+        ui.menu_button("CLIP light", |ui| self.clip_menu(ui, target, &s.clip_light));
         ui.separator();
         self.limiter_menu(ui, target, &s.limiter);
         ui.separator();

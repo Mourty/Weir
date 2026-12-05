@@ -284,19 +284,20 @@ that cannot be read is copied into `backups/` and the list starts afresh.
 
 **Scenes and setups** (`protocol/library.rs`) are two halves that do not
 overlap. A `Setup` is what is there: the strips and buses in order, with
-name, kind, layout, device, color and external effects, which belong here
-because switching them on makes devices other programs are wired to. A
-`Scene` is how it sounds: everything else of a strip and bus, a bus's
-delay included. `Scene::apply` describes the whole mix: each strip and bus
-it has a mix for, found by name only, takes it, and every other one gets
-the mix a new one of its kind would have, unrouted. `load_setup` builds
-the setup's mixer at that default (`Setup::mixer`) and applies a scene to
-it if asked, all as one whole-mixer change (`replace_mixer`). The library
-the daemon sends lists each scene's and setup's members, so a client can
-say beforehand what a scene would miss in a setup. Before 1.2.0 a setup
-was a whole mixer whose mix was mostly passed over; config version 4 parts
-those files once, at startup, into a setup and a scene (`split_setups`),
-and turns app rules' ids into names.
+name, kind, layout, device, color, CLIP light settings and external
+effects, which belong here because switching them on makes devices other
+programs are wired to. A `Scene` is how it sounds: everything else of a
+strip and bus, a bus's delay included. `Scene::apply` describes the
+whole mix: each strip and bus it has a mix for, found by name only,
+takes it, and every other one gets the mix a new one of its kind would
+have, unrouted. `load_setup` builds the setup's mixer at that default
+(`Setup::mixer`) and applies a scene to it if asked, all as one
+whole-mixer change (`replace_mixer`). The library the daemon sends lists
+each scene's and setup's members, so a client can say beforehand what a
+scene would miss in a setup. Before 1.2.0 a setup was a whole mixer
+whose mix was mostly passed over; config version 4 parts those files
+once, at startup, into a setup and a scene (`split_setups`), and turns
+app rules' ids into names.
 
 **The tray icon** is in the daemon, because the daemon is what keeps
 running when the window is closed. It talks to the rest through a channel,

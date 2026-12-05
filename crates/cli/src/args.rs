@@ -404,6 +404,13 @@ pub struct StripArgs {
     /// pink, gray), "#rrggbb", or "none".
     #[arg(long)]
     pub color: Option<String>,
+    /// The CLIP light under the fader: on, off or toggle.
+    #[arg(long)]
+    pub clip_light: Option<String>,
+    /// How long the CLIP light stays lit after going over 0 dB, in seconds
+    /// (0.5 to 600), or 0 to keep it lit until clicked.
+    #[arg(long, value_name = "SECONDS")]
+    pub clip_clear_after: Option<f32>,
     /// Upmix: how the strip plays on buses with speakers it has no channel
     /// for. off (only its own speakers), center (also the center),
     /// all (all-channel stereo) or passive (passive surround decoding).
@@ -523,6 +530,13 @@ pub struct BusArgs {
     /// pink, gray), "#rrggbb", or "none".
     #[arg(long)]
     pub color: Option<String>,
+    /// The CLIP light under the fader: on, off or toggle.
+    #[arg(long)]
+    pub clip_light: Option<String>,
+    /// How long the CLIP light stays lit after going over 0 dB, in seconds
+    /// (0.5 to 600), or 0 to keep it lit until clicked.
+    #[arg(long, value_name = "SECONDS")]
+    pub clip_clear_after: Option<f32>,
     /// How the bus plays channels it has no speaker for: standard, matrix,
     /// or one part only: front-only, center-only, lfe-only, surround-only.
     #[arg(long)]

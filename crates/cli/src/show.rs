@@ -324,6 +324,9 @@ pub fn strip(s: &Strip, st: &FullState) {
         println!("  external effects: {at}");
         println!("    {}", external_effects_devices(&s.name));
     }
+    if let Some(line) = clip_light_line(&s.clip_light) {
+        println!("  {line}");
+    }
     if s.denoise.enabled {
         println!("  noise suppression: {:.0}%", s.denoise.amount * 100.0);
         if st.engine.sample_rate != 0 && st.engine.sample_rate != Denoise::SAMPLE_RATE {
@@ -359,6 +362,20 @@ pub fn bus(b: &Bus, st: &FullState) {
         let at = external_effects(&b.insert, StripOrBus::Bus(b.id), st);
         println!("  external effects: {at}");
         println!("    {}", external_effects_devices(&b.name));
+    }
+    if let Some(line) = clip_light_line(&b.clip_light) {
+        println!("  {line}");
+    }
+}
+
+/// A CLIP light that does not stay lit until clicked, as most do.
+fn clip_light_line(l: &ClipLight) -> Option<String> {
+    match (l.enabled, l.clears_after()) {
+        (false, _) => Some("CLIP light: off".into()),
+        (true, Some(s)) => Some(format!(
+            "CLIP light: goes out {s} s after the last time over 0 dB"
+        )),
+        (true, None) => None,
     }
 }
 

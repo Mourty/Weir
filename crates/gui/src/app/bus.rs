@@ -50,7 +50,8 @@ impl App {
                     self.name_editor(ui, state, target, &b.name);
                     self.bus_band(ui, state, b, inner_w);
                     self.bus_fader_row(ui, state, b, lay, inner_w);
-                    self.readout_row(ui, inner_w, target, &b.limiter, |this, ui| {
+                    let lights = (&b.clip_light, &b.limiter);
+                    self.readout_row(ui, inner_w, target, lights, |this, ui| {
                         let key = Key::Gain(target);
                         let mut gain = this.value(key, b.gain_db);
                         if ui.add(db_field(&mut gain)).changed() {
@@ -280,6 +281,7 @@ impl App {
             self.set_value(Key::Gain(target), 0.0);
             ui.close();
         }
+        ui.menu_button("CLIP light", |ui| self.clip_menu(ui, target, &b.clip_light));
         ui.separator();
         self.limiter_menu(ui, target, &b.limiter);
         ui.separator();

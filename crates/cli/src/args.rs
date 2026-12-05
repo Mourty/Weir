@@ -404,6 +404,13 @@ pub struct StripArgs {
     /// pink, gray), "#rrggbb", or "none".
     #[arg(long)]
     pub color: Option<String>,
+    /// The CLIP light under the fader: on, off or toggle.
+    #[arg(long)]
+    pub clip_light: Option<String>,
+    /// How long the CLIP light stays lit after going over 0 dB, in seconds
+    /// (0.5 to 600), or 0 to keep it lit until clicked.
+    #[arg(long, value_name = "SECONDS")]
+    pub clip_clear_after: Option<f32>,
     /// Upmix: how the strip plays on buses with speakers it has no channel
     /// for. off (only its own speakers), center (also the center),
     /// all (all-channel stereo) or passive (passive surround decoding).
@@ -430,6 +437,18 @@ pub struct StripArgs {
     /// Lift after compressing, in dB (0 to 24), or "auto".
     #[arg(long)]
     pub comp_lift: Option<String>,
+    /// Safety limiter on or off: keeps the strip under its ceiling in
+    /// every mix, after its fader.
+    #[arg(long)]
+    pub limiter: Option<String>,
+    /// The level the limiter never lets the strip go over, in dB (-60 to
+    /// 12).
+    #[arg(long, allow_negative_numbers = true)]
+    pub limiter_ceiling: Option<f32>,
+    /// How long the strip takes to come back up after the limiter turned it
+    /// down, in milliseconds (10 to 2000).
+    #[arg(long)]
+    pub limiter_release: Option<f32>,
     /// Ducking on or off: turn this strip down while other strips are heard.
     #[arg(long)]
     pub duck: Option<String>,
@@ -500,13 +519,24 @@ pub struct BusArgs {
     /// Safety limiter on or off.
     #[arg(long)]
     pub limiter: Option<String>,
-    /// The level the limiter never lets the bus go over, in dB.
+    /// The level the limiter never lets the bus go over, in dB (-60 to 12).
     #[arg(long, allow_negative_numbers = true)]
     pub limiter_ceiling: Option<f32>,
+    /// How long the bus takes to come back up after the limiter turned it
+    /// down, in milliseconds (10 to 2000).
+    #[arg(long)]
+    pub limiter_release: Option<f32>,
     /// A color: a name (orange, red, yellow, green, teal, blue, purple,
     /// pink, gray), "#rrggbb", or "none".
     #[arg(long)]
     pub color: Option<String>,
+    /// The CLIP light under the fader: on, off or toggle.
+    #[arg(long)]
+    pub clip_light: Option<String>,
+    /// How long the CLIP light stays lit after going over 0 dB, in seconds
+    /// (0.5 to 600), or 0 to keep it lit until clicked.
+    #[arg(long, value_name = "SECONDS")]
+    pub clip_clear_after: Option<f32>,
     /// How the bus plays channels it has no speaker for: standard, matrix,
     /// or one part only: front-only, center-only, lfe-only, surround-only.
     #[arg(long)]

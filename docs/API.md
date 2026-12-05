@@ -499,6 +499,7 @@ fields you give change.
 | `solo` | switch, *optional* | Hear only the soloed strips. What that means exactly is up to the `solo` [setting](#settings). |
 | `name` | string, *optional* | A new name, unique among strips, up to 40 characters. |
 | `color` | string or `null`, *optional* | An accent color as `"#RRGGBB"`, or `null` for none. |
+| `clip_light` | object, *optional* | Change its [CLIP light](#cliplight): `enabled`, `clear_after_s`. |
 | `layout` | [layout](#layout), *optional* | Its channels, such as `"stereo"` or `"surround_5_1"`. |
 | `device` | string or `null`, *optional* | For a hardware strip, the device to capture from, by the `name` [`list_devices`](#list_devices) gives; `null` for none. |
 | `sends` | object, *optional* | The strip's level in individual buses' mixes, on top of its fader, as `{"B1": -6}`. Buses not listed keep theirs. |
@@ -508,6 +509,7 @@ fields you give change.
 | `gate` | object, *optional* | Change its [noise gate](#gate). |
 | `eq` | object, *optional* | Change its [equalizer](#equalizer). |
 | `compressor` | object, *optional* | Change its [compressor](#compressor). |
+| `limiter` | object, *optional* | Change its [safety limiter](#limiter). |
 | `ducking` | object, *optional* | Change its [ducking](#ducking). |
 | `insert` | object, *optional* | Change its [external effects](#insert). |
 
@@ -528,6 +530,7 @@ weirctl raw set_strip '{"id": "Mic", "solo": true}'
 weirctl raw set_strip '{"id": "Browser", "name": "Chat"}'
 weirctl raw set_strip '{"id": "Music", "color": "#3CBEAF"}'
 weirctl raw set_strip '{"id": "Music", "color": null}'
+weirctl raw set_strip '{"id": "Mic", "clip_light": {"clear_after_s": 5}}'    # goes out 5 s after
 weirctl raw set_strip '{"id": "Music", "sends": {"B1": -12}}'    # quieter on the stream only
 weirctl raw set_strip '{"id": "Music", "layout": "surround_5_1"}'
 weirctl raw set_strip '{"id": "Music", "upmix": "all_channel_stereo", "subwoofer": true}'
@@ -545,11 +548,13 @@ weirctl raw set_strip '{"id": "Mic", "eq": {"enabled": true, "bands": [{"kind": 
 weirctl raw set_strip '{"id": "Music", "ducking": {"enabled": true, "triggers": ["Mic"], "amount_db": 15}}'
 weirctl raw set_strip '{"id": "Mic", "gate": {"enabled": "toggle"}}'
 weirctl raw set_strip '{"id": "Mic", "insert": {"enabled": true, "position": "before_compressor"}}'
+weirctl raw set_strip '{"id": "Music", "limiter": {"enabled": true, "ceiling_db": -12}}'
 ```
 
 ```python
 mixer.call("set_strip", id="Music", gain_db=-6)
 mixer.call("set_strip", id="Mic", gate={"enabled": True, "threshold_db": -40})
+mixer.call("set_strip", id="Music", limiter={"enabled": True, "ceiling_db": -12})
 
 strip = mixer.call("set_strip", id="Mic", mute="toggle")
 print(strip["name"], "is", "muted" if strip["mute"] else "live")
@@ -665,6 +670,7 @@ Change a bus. Only the fields you give change.
 | `delay_delta_ms` | number, *optional* | Move the delay by this many milliseconds. |
 | `name` | string, *optional* | A new name, unique among buses, up to 40 characters. |
 | `color` | string or `null`, *optional* | An accent color as `"#RRGGBB"`, or `null` for none. |
+| `clip_light` | object, *optional* | Change its [CLIP light](#cliplight): `enabled`, `clear_after_s`. |
 | `layout` | [layout](#layout), *optional* | Its channels. |
 | `device` | string or `null`, *optional* | For a hardware bus, the device to play to, by the `name` [`list_devices`](#list_devices) gives; `null` for none. |
 | `eq` | object, *optional* | Change its [equalizer](#equalizer). |
@@ -682,6 +688,7 @@ weirctl raw set_bus '{"id": "B1", "mono": true}'
 weirctl raw set_bus '{"id": "A1", "delay_ms": 180}'
 weirctl raw set_bus '{"id": "A1", "delay_delta_ms": -5}'
 weirctl raw set_bus '{"id": "B1", "limiter": {"ceiling_db": -3}}'
+weirctl raw set_bus '{"id": "A1", "clip_light": {"enabled": false}}'
 weirctl raw set_bus '{"id": "A2", "layout": "surround_5_1", "downmix": {"method": "matrix"}}'
 weirctl raw set_bus '{"id": "A1", "eq": {"enabled": true, "bands": [{"kind": "low_shelf", "freq_hz": 100, "gain_db": 4, "q": 0.707}]}}'
 weirctl raw set_bus '{"id": "A1", "device": "alsa_output.usb-SteelSeries_Arctis-00.analog-stereo"}'
@@ -695,6 +702,7 @@ mixer.call("set_bus", id="Stream Mic", limiter={"enabled": True, "ceiling_db": -
 
 ```js
 await mixer.call("set_bus", { id: "Speakers", mute: "toggle" });
+await mixer.call("set_bus", { id: "A1", clip_light: { clear_after_s: 10 } });
 ```
 
 #### `add_bus`
@@ -2516,7 +2524,9 @@ mixer shows them, left to right.
 | `subwoofer` | boolean | Its bass also plays on the subwoofer of buses that have one: everything below 120 Hz, mixed to one channel. No effect on a strip with a subwoofer channel of its own. `false` when left out. |
 | `device` | string | A hardware strip's device, by `name`, when it has one. |
 | `color` | string | `"#RRGGBB"`, when it has one. |
+| `clip_light` | object | Its [CLIP light](#cliplight), when it is not as a new one has it. |
 | `denoise`, `gate`, `eq`, `compressor` | object | Its effects, in the order they work on the sound, all before the fader: [Denoise](#denoise), [Gate](#gate), [Equalizer](#equalizer), [Compressor](#compressor). |
+| `limiter` | object | Its safety [Limiter](#limiter), after the fader and any external effects there, before the strip goes into the mixes. Off when left out. |
 | `ducking` | object | [Ducking](#ducking), which turns the strip down in some mixes while others are heard, after the fader. |
 | `insert` | object | Its [external effects](#insert), which can go anywhere among the effects and the fader. |
 
@@ -2542,6 +2552,7 @@ mixer shows them, left to right.
 | `delay_ms` | number | How long the bus holds its output back, 0 to 500. Left out when it is 0, which is what a reader takes a missing one for. |
 | `device` | string | A hardware bus's device, by `name`, when it has one. |
 | `color` | string | `"#RRGGBB"`, when it has one. |
+| `clip_light` | object | Its [CLIP light](#cliplight), when it is not as a new one has it. |
 | `eq` | object | Its [Equalizer](#equalizer), before the fader. |
 | `limiter` | object | Its safety [Limiter](#limiter), after the fader. |
 | `downmix` | object | How it plays channels it has no speaker for: [Downmix](#downmix). |
@@ -2663,17 +2674,35 @@ fewer than the colors. `builtin` is there only for `Default`, Weir's own,
 which cannot be changed or deleted; the window draws it in its light or
 dark theme's shades of the same colors.
 
-### Limiter
+### ClipLight
 
-A bus's safety limiter: whatever comes in, the bus never goes over its
-ceiling, so nothing that records or hears it clips. It looks 1.5 ms ahead,
-and delays the bus that much while it is on.
+`{"enabled": true, "clear_after_s": 5}`: the CLIP light under a strip's or
+bus's fader, which lights when it goes over 0 dB, the loudest a sound card
+or a recording can carry. A strip lights it on reaching 0 dB, unless its
+limiter is on; a bus, and a strip with its limiter on, only on going over,
+since a limiter with its ceiling at 0 dB holds the sound at exactly 0 dB,
+which does not clip. Only the window shows the light; the daemon keeps
+its settings, which belong to the [setup](#scenes-and-setups), like the
+color.
 
 | Field | Default | |
 |---|---|---|
-| `enabled` | `false` | New virtual buses start with it on. |
-| `ceiling_db` | `-1` | The level the bus never goes over, -60 to +12 dB. |
-| `release_ms` | `300` | How long the bus takes to come back up after being turned down, 10 to 2000 ms. |
+| `enabled` | `true` | Whether the light is there at all. |
+| `clear_after_s` | `0` | How long it stays lit after the last time it went over, 0.5 to 600 seconds; 0 keeps it lit until clicked. |
+
+### Limiter
+
+A safety limiter, after the fader: whatever comes in, the strip or bus
+never goes over its ceiling. On a bus, nothing that records or hears it
+clips. On a strip, it holds that one source down in every bus it plays in,
+without turning down the rest of their mixes. It looks 1.5 ms ahead, and
+delays the strip or bus that much while it is on.
+
+| Field | Default | |
+|---|---|---|
+| `enabled` | `false` | New virtual buses start with it on; other buses and strips with it off. |
+| `ceiling_db` | `-1` | The level it never goes over, -60 to +12 dB. |
+| `release_ms` | `300` | How long it takes to come back up after being turned down, 10 to 2000 ms. |
 
 ### Insert
 
@@ -2868,7 +2897,8 @@ at 48000 Hz is 21 ms of delay.
   "gates": {"1": {"level_db": -52.0, "reduction_db": -100.0}},
   "compressors": {"1": {"level_db": -14.0, "reduction_db": -6.5}},
   "ducking": {"2": -11.8},
-  "limiters": {"3": 0.0}
+  "limiters": {"3": 0.0},
+  "strip_limiters": {"2": -3.5}
 }
 ```
 
@@ -2877,14 +2907,15 @@ scale, per channel, with -100 for silence.
 
 | Field | |
 |---|---|
-| `strips` | Each strip's level after its effects and fader, by id. It does not include ducking, which only happens in the mixes. |
+| `strips` | Each strip's level after its effects, fader and limiter, by id. It does not include ducking, which only happens in the mixes. |
 | `buses` | Each bus's output, after its limiter. |
 | `gates` | Strips with their gate on: the level going in (`level_db`), to compare with the threshold, and how far the gate is turning the strip down right now (`reduction_db`: 0 while open, -100 when closed all the way). |
 | `compressors` | Strips with their compressor on: the level going in, and the most it turned the strip down since the previous message, before the lift. |
 | `ducking` | Strips with ducking on: the most it turned the strip down, in dB (0 or less). |
 | `limiters` | Buses with their limiter on: the most it turned the bus down. |
+| `strip_limiters` | Strips with their limiter on: the most it turned the strip down. |
 
-The last four are left out when empty.
+The last five are left out when empty.
 
 ### Spectrum
 

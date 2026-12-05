@@ -119,7 +119,8 @@ pub struct WindowMeters {
     pub comp: Option<CompView>,
     /// How far ducking is turning the strip down, in dB.
     pub duck: Option<f32>,
-    /// How far a bus's limiter is turning it down, in dB (0 or less).
+    /// How far the limiter is turning the strip or bus down, in dB (0 or
+    /// less).
     pub limiter: Option<f32>,
 }
 
@@ -333,6 +334,10 @@ impl FxWindow {
                             compressor: Some(c.into()),
                             ..Default::default()
                         }),
+                        take_unsent(&mut self.limiter).map(|l| StripPatch {
+                            limiter: Some(l.into()),
+                            ..Default::default()
+                        }),
                         take_unsent(&mut self.duck).map(|d| StripPatch {
                             ducking: Some(d.into()),
                             ..Default::default()
@@ -456,6 +461,9 @@ impl FxWindow {
                         Denoise => self.denoise_section(ui, strip, state, o),
                         Gate => self.gate_section(ui, strip, meters.gate, o),
                         Comp => self.comp_section(ui, strip, meters.comp, o),
+                        Limiter => {
+                            self.limiter_section(ui, target, strip.limiter, meters.limiter, o)
+                        }
                         Duck => {
                             self.duck_section(ui, strip, state, meters.duck, o);
                             ducking::ducks_others(ui, strip, state);
@@ -470,7 +478,7 @@ impl FxWindow {
                     };
                     match section {
                         Downmix => channels::downmix_section(ui, bus, &state.mixer, o, actions),
-                        Limiter => self.limiter_section(ui, bus, meters.limiter, o),
+                        Limiter => self.limiter_section(ui, target, bus.limiter, meters.limiter, o),
                         Delay => self.delay_section(ui, bus, o),
                         _ => {}
                     }
@@ -494,12 +502,12 @@ fn side_order(target: FxTarget, at: InsertPoint) -> Vec<Section> {
     use Section::*;
     let (mut order, before) = match target {
         FxTarget::Strip(_) => (
-            vec![Denoise, Gate, Comp, Fader, Duck, Upmix],
+            vec![Denoise, Gate, Comp, Fader, Limiter, Duck, Upmix],
             match at.for_strip() {
                 InsertPoint::BeforeDenoise => Denoise,
                 InsertPoint::BeforeGate => Gate,
                 InsertPoint::BeforeFader => Fader,
-                InsertPoint::AfterFader => Duck,
+                InsertPoint::AfterFader => Limiter,
                 _ => Comp,
             },
         ),
@@ -532,6 +540,7 @@ fn first_open(target: FxTarget, mixer: &MixerState) -> [bool; SECTIONS] {
                 open[Section::Denoise as usize] = s.denoise.enabled;
                 open[Section::Gate as usize] = s.gate.enabled;
                 open[Section::Comp as usize] = s.compressor.enabled;
+                open[Section::Limiter as usize] = s.limiter.enabled;
                 open[Section::Duck as usize] = s.ducking.enabled;
                 open[Section::Upmix as usize] = s.upmix != Upmix::Off;
                 open[Section::Insert as usize] = s.insert.enabled;
@@ -592,15 +601,16 @@ mod tests {
         let strip = FxTarget::Strip(1);
         assert_eq!(
             side_order(strip, InsertPoint::BeforeFader),
-            [Denoise, Gate, Comp, Insert, Fader, Duck, Upmix]
+            [Denoise, Gate, Comp, Insert, Fader, Limiter, Duck, Upmix]
         );
         assert_eq!(
             side_order(strip, InsertPoint::BeforeEq),
-            [Denoise, Gate, Insert, Comp, Fader, Duck, Upmix]
+            [Denoise, Gate, Insert, Comp, Fader, Limiter, Duck, Upmix]
         );
+        // The limiter comes after external effects after the fader.
         assert_eq!(
             side_order(strip, InsertPoint::AfterFader),
-            [Denoise, Gate, Comp, Fader, Insert, Duck, Upmix]
+            [Denoise, Gate, Comp, Fader, Insert, Limiter, Duck, Upmix]
         );
         let bus = FxTarget::Bus(1);
         assert_eq!(

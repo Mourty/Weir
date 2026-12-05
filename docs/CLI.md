@@ -109,6 +109,8 @@ are. It prints the strip as it is afterwards.
 | `--layout LAYOUT` | `mono`, `stereo`, `quad`, `5.1`, `7.1`, or the speakers in order, such as `"FL FR LFE"`. |
 | `--upmix off\|center\|all\|passive` | How it plays on buses with more speakers than it has channels: its own speakers only, the center speaker too, every speaker (all-channel stereo), or passive surround decoding. |
 | `--subwoofer on\|off` | Also play its bass on the subwoofer of buses that have one. |
+| `--clip-light on\|off\|toggle` | The CLIP light under its fader. |
+| `--clip-clear-after SECONDS` | How long the CLIP light stays lit after the last time the strip went over 0 dB, 0.5 to 600, or `0` to keep it lit until clicked. |
 
 **Effects**
 
@@ -126,6 +128,9 @@ are. It prints the strip as it is afterwards.
 | `--comp-ratio N` | How hard, 1 to 20: 4 means every 4 dB over comes out as 1 dB over. |
 | `--comp-attack MS`, `--comp-release MS` | How quickly it turns down and lets go. |
 | `--comp-lift DB\|auto` | How far it turns the strip back up afterwards, 0 to 24, or `auto` to work it out. |
+| `--limiter on\|off` | The safety limiter, after the fader: keeps the strip under its ceiling in every bus it plays in, without turning down the rest of their mixes. |
+| `--limiter-ceiling DB` | The level it never goes over, -60 to 12. |
+| `--limiter-release MS` | How long the strip takes to come back up after being turned down, 10 to 2000. |
 | `--duck on\|off` | Ducking: turn this strip down while others are heard. |
 | `--duck-when STRIPS` | The strips that duck it, separated by commas. |
 | `--duck-by DB` | How far to turn it down. |
@@ -151,9 +156,11 @@ weirctl strip Music --gain-by 2
 weirctl strip Mic --mute toggle
 weirctl strip Music --pan -0.3 --color teal
 weirctl strip Browser --name Chat
+weirctl strip Mic --clip-clear-after 5     # the CLIP light goes out by itself
 weirctl strip Mic --device alsa_input.usb-Blue_Yeti-00.analog-stereo
 weirctl strip Mic --denoise on --gate on --gate-threshold -40
 weirctl strip Mic --comp on --comp-threshold -24 --comp-ratio 4 --comp-lift auto
+weirctl strip Music --limiter on --limiter-ceiling -12
 weirctl strip Music --duck on --duck-when Mic --duck-in B1 --duck-by 12
 weirctl strip Music --layout 5.1 --upmix all --subwoofer on
 weirctl strip Mic --external-effects on --external-effects-at before-compressor
@@ -173,10 +180,12 @@ Changes a bus, and prints it as it is afterwards.
 | `--delay MS` | Hold the bus's output back by this many milliseconds, 0 to 500, to line it up with a bus that plays later, such as a Bluetooth speaker. |
 | `--delay-by MS` | Move the delay by this many milliseconds, such as 5 or -5. |
 | `--name NAME`, `--color COLOR`, `--layout LAYOUT` | As for strips. |
+| `--clip-light on\|off\|toggle`, `--clip-clear-after SECONDS` | The CLIP light, as for strips. |
 | `--device NAME` | For a hardware bus, the device to play to; `none` for none. |
 | `--eq on\|off` | The equalizer. |
 | `--limiter on\|off` | The safety limiter, which keeps the bus from going over its ceiling. |
 | `--limiter-ceiling DB` | The level it never goes over, -60 to 12. |
+| `--limiter-release MS` | How long the bus takes to come back up after being turned down, 10 to 2000. |
 | `--downmix METHOD` | How it plays channels it has no speaker for: `standard`, `matrix`, or one part only: `front-only`, `center-only`, `lfe-only`, `surround-only`. |
 | `--center-level DB` | The center channel's level in the downmix: `0`, `-3` (standard), `-4.5` or `-6`. |
 | `--surround-level DB\|off` | The surround channels' level: `0`, `-3` (standard), `-6` or `off`. |
@@ -188,6 +197,7 @@ Changes a bus, and prints it as it is afterwards.
 ```sh
 weirctl bus A1 --gain -3
 weirctl bus Speakers --mute toggle
+weirctl bus A1 --clip-light off
 weirctl bus "Stream Mic" --limiter on --limiter-ceiling -1
 weirctl bus A1 --delay 180      # wait for a Bluetooth speaker
 weirctl bus A1 --delay-by -5    # a little less

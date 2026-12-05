@@ -25,7 +25,7 @@ impl App {
         s: &Strip,
         lay: &Metrics,
     ) -> egui::Response {
-        let inner_w = lay.strip_w(s.layout.channel_count()) - 12.0;
+        let inner_w = lay.strip_w(s.layout.channel_count(), s.limiter.enabled) - 12.0;
         let bg = if s.kind == StripKind::Hardware {
             theme::p().strip_bg_hw
         } else {
@@ -50,7 +50,8 @@ impl App {
                     self.name_editor(ui, state, target, &s.name);
                     self.strip_source_band(ui, state, s, inner_w);
                     self.strip_fader_row(ui, state, s, lay, inner_w);
-                    self.readout_row(ui, inner_w, target, None, |this, ui| {
+                    let lights = (&s.clip_light, &s.limiter);
+                    self.readout_row(ui, inner_w, target, lights, |this, ui| {
                         this.strip_readout(ui, state, s);
                     });
                     self.strip_fx_row(ui, s, inner_w);
@@ -135,7 +136,7 @@ impl App {
         inner_w: f32,
     ) {
         let n_ch = s.layout.channel_count();
-        let row_w = lay.strip_row_w(n_ch);
+        let row_w = lay.strip_row_w(n_ch, s.limiter.enabled);
         let target = StripOrBus::Strip(s.id);
         let view = self.mix_view.and_then(|id| state.mixer.bus(id));
         let in_view = view.is_none_or(|b| s.routes.contains(&b.id));
@@ -159,8 +160,20 @@ impl App {
                 widgets::meter_scale(ui, lay.fader_h);
                 ui.add_space(theme::SCALE_GAP);
             }
+            // The limiter's handle only while it is on, so strips without
+            // one stay narrow.
+            let ceiling = s
+                .limiter
+                .enabled
+                .then(|| self.ceiling_handle(ui, target, &s.limiter, lay));
             let paint = self.meter_paint(state);
-            meter_rect = Some(widgets::meter(ui, &lv, &pk, lay.fader_h, &paint).rect);
+            let meter = widgets::meter(ui, &lv, &pk, lay.fader_h, &paint);
+            // In a bus's mix the meter reads the strip's level there, which
+            // the ceiling does not mark.
+            if let Some(ceiling) = ceiling.filter(|_| view.is_none()) {
+                widgets::ceiling_line(ui, meter.rect, ceiling);
+            }
+            meter_rect = Some(meter.rect);
             ui.add_space(theme::METER_GAP);
             match view {
                 None => {
@@ -418,6 +431,9 @@ impl App {
         ui.menu_button("Hotkeys", |ui| {
             self.hotkey_items(ui, state, Simple::new(target, state).with(Action::Mute));
         });
+        ui.menu_button("CLIP light", |ui| self.clip_menu(ui, target, &s.clip_light));
+        ui.separator();
+        self.limiter_menu(ui, target, &s.limiter);
         ui.separator();
         self.record_menu_item(ui, state, target, TrackSource::Strip(s.name.clone()));
         ui.separator();

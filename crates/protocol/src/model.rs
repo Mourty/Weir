@@ -98,6 +98,60 @@ pub const BUS_DELAY_MAX_MS: f32 = 500.0;
 /// Value reported by meters for silence (JSON has no -inf).
 pub const METER_FLOOR_DB: f32 = -100.0;
 
+/// Shortest a CLIP light can stay lit before going out by itself, in
+/// seconds.
+pub const CLIP_CLEAR_MIN_S: f32 = 0.5;
+/// Longest a CLIP light can stay lit before going out by itself, in
+/// seconds: ten minutes.
+pub const CLIP_CLEAR_MAX_S: f32 = 600.0;
+
+/// The CLIP light under a strip's or bus's fader, which lights when it goes
+/// over full scale, the loudest a sound card or a recording can carry. The
+/// window draws it; the engine knows nothing of it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct ClipLight {
+    /// Whether it is there at all. On unless switched off.
+    pub enabled: bool,
+    /// How long it stays lit after the last time it went over, in seconds,
+    /// from [`CLIP_CLEAR_MIN_S`] to [`CLIP_CLEAR_MAX_S`]. 0, the default,
+    /// keeps it lit until clicked.
+    pub clear_after_s: f32,
+}
+
+impl Default for ClipLight {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            clear_after_s: 0.0,
+        }
+    }
+}
+
+impl ClipLight {
+    /// Whether every setting is at its default.
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// How long it stays lit, or `None` until clicked.
+    pub fn clears_after(&self) -> Option<f32> {
+        (self.clear_after_s > 0.0).then_some(self.clear_after_s)
+    }
+
+    /// Bring every setting into range. Returns whether anything changed.
+    pub fn normalize(&mut self) -> bool {
+        let before = *self;
+        let s = finite_or(self.clear_after_s, 0.0);
+        self.clear_after_s = if s <= 0.0 {
+            0.0
+        } else {
+            s.clamp(CLIP_CLEAR_MIN_S, CLIP_CLEAR_MAX_S)
+        };
+        *self != before
+    }
+}
+
 /// `v` when it is a number, `fallback` when it is NaN or infinite. Settings
 /// arrive from files and from clients, so every `normalize` starts here.
 pub(crate) fn finite_or(v: f32, fallback: f32) -> f32 {
@@ -617,8 +671,8 @@ pub(crate) fn without_colons(name: &str) -> String {
 /// A virtual strip is a playback device that applications choose as their
 /// output; a hardware strip captures from a microphone or any other source.
 /// Its sound passes through noise suppression, the gate, the equalizer and
-/// the compressor, then its fader, and then plays in every bus it is routed
-/// to, at that bus's send level.
+/// the compressor, then its fader and its limiter, and then plays in every
+/// bus it is routed to, at that bus's send level.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Strip {
     /// Unique among strips.
@@ -671,6 +725,9 @@ pub struct Strip {
     /// Optional accent color, `#rrggbb`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// The CLIP light under its fader.
+    #[serde(default, skip_serializing_if = "ClipLight::is_default")]
+    pub clip_light: ClipLight,
     /// Speech noise suppression, applied first.
     #[serde(default, skip_serializing_if = "Denoise::is_default")]
     pub denoise: Denoise,
@@ -683,6 +740,10 @@ pub struct Strip {
     /// Compressor, applied after the equalizer and before the fader.
     #[serde(default, skip_serializing_if = "Compressor::is_default")]
     pub compressor: Compressor,
+    /// Safety limiter, after the fader and any external effects there.
+    /// Strips start with it off.
+    #[serde(default, skip_serializing_if = "Limiter::is_default")]
+    pub limiter: Limiter,
     /// Turning this strip down while other strips are heard, after its
     /// fader, in some or all of its mixes.
     #[serde(default, skip_serializing_if = "Ducking::is_default")]
@@ -716,10 +777,12 @@ impl Strip {
             subwoofer: false,
             device: None,
             color: None,
+            clip_light: ClipLight::default(),
             denoise: Denoise::default(),
             gate: Gate::default(),
             eq: Equalizer::default(),
             compressor: Compressor::default(),
+            limiter: Limiter::default(),
             ducking: Ducking::default(),
             insert: Insert::default(),
         }
@@ -772,6 +835,10 @@ impl Strip {
             !normalize_color(&mut self.color),
             "had a color that is not #rrggbb",
         );
+        fix(
+            self.clip_light.normalize(),
+            "had a CLIP light time out of range",
+        );
         fix(self.eq.normalize(), "had equalizer settings out of range");
         fix(self.gate.normalize(), "had gate settings out of range");
         fix(
@@ -781,6 +848,10 @@ impl Strip {
         fix(
             self.compressor.normalize(),
             "had compressor settings out of range",
+        );
+        fix(
+            self.limiter.normalize(),
+            "had limiter settings out of range",
         );
 
         let d = &mut self.ducking;
@@ -842,6 +913,9 @@ pub struct Bus {
     /// Optional accent color, `#rrggbb`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// The CLIP light under its fader.
+    #[serde(default, skip_serializing_if = "ClipLight::is_default")]
+    pub clip_light: ClipLight,
     /// Equalizer, applied to the mix before the fader.
     #[serde(default, skip_serializing_if = "Equalizer::is_default")]
     pub eq: Equalizer,
@@ -873,6 +947,7 @@ impl Bus {
             delay_ms: 0.0,
             device: None,
             color: None,
+            clip_light: ClipLight::default(),
             eq: Equalizer::default(),
             limiter: match kind {
                 BusKind::Virtual => Limiter::on(),
@@ -904,6 +979,10 @@ impl Bus {
         fix(
             !normalize_color(&mut self.color),
             "had a color that is not #rrggbb",
+        );
+        fix(
+            self.clip_light.normalize(),
+            "had a CLIP light time out of range",
         );
         fix(self.eq.normalize(), "had equalizer settings out of range");
         fix(
@@ -1388,6 +1467,9 @@ pub struct Meters {
     /// are listed.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub limiters: BTreeMap<BusId, f32>,
+    /// The same for each strip with its limiter on.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub strip_limiters: BTreeMap<StripId, f32>,
     /// What each strip's compressor is doing. Only strips with the
     /// compressor on are listed.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1427,6 +1509,10 @@ impl Meters {
         }
         for (k, v) in &later.limiters {
             let e = self.limiters.entry(*k).or_insert(*v);
+            *e = e.min(*v);
+        }
+        for (k, v) in &later.strip_limiters {
+            let e = self.strip_limiters.entry(*k).or_insert(*v);
             *e = e.min(*v);
         }
         for (k, v) in &later.ducking {

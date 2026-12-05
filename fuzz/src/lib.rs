@@ -543,6 +543,9 @@ pub fn mixer(data: &[u8]) {
     let mut before = weir_daemon::defaults::default_mixer();
     for s in &mut before.strips {
         s.routes = before.buses.iter().map(|b| b.id).collect();
+        // Strips start without one, and a setting at its default is left
+        // out of the JSON, where the bytes would never reach it.
+        s.limiter = Limiter::on();
     }
     let mut template = serde_json::to_value(&before).expect("the mixer as JSON");
     everything_on(&mut template);

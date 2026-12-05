@@ -1,8 +1,11 @@
 //! Changes that strips and buses have in common, for the controls that work
 //! the same on either: renaming, recoloring, the fader, mute, the device,
-//! the channel layout and the equalizer.
+//! the channel layout, the equalizer, the safety limiter and the CLIP light.
 
-use weir_protocol::{BusPatch, ChannelLayout, EqPatch, Flag, Request, StripOrBus, StripPatch};
+use weir_protocol::{
+    BusPatch, ChannelLayout, ClipLightPatch, EqPatch, Flag, LimiterPatch, Request, StripOrBus,
+    StripPatch,
+};
 
 /// The fields a strip's patch and a bus's patch share. [`CommonPatch::to`]
 /// turns it into a `set_strip` or `set_bus` request.
@@ -17,6 +20,8 @@ pub struct CommonPatch {
     /// `Some(None)` clears it.
     pub color: Option<Option<String>>,
     pub eq: Option<EqPatch>,
+    pub limiter: Option<LimiterPatch>,
+    pub clip_light: Option<ClipLightPatch>,
 }
 
 impl CommonPatch {
@@ -32,6 +37,8 @@ impl CommonPatch {
                 device: self.device,
                 color: self.color,
                 eq: self.eq,
+                limiter: self.limiter,
+                clip_light: self.clip_light,
                 ..Default::default()
             }),
             StripOrBus::Bus(id) => Request::SetBus(BusPatch {
@@ -43,6 +50,8 @@ impl CommonPatch {
                 device: self.device,
                 color: self.color,
                 eq: self.eq,
+                limiter: self.limiter,
+                clip_light: self.clip_light,
                 ..Default::default()
             }),
         }

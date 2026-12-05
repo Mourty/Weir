@@ -150,11 +150,12 @@ pub enum Fx {
 }
 
 impl Fx {
-    pub const STRIP: [Fx; 6] = [
+    pub const STRIP: [Fx; 7] = [
         Fx::Denoise,
         Fx::Gate,
         Fx::Eq,
         Fx::Compressor,
+        Fx::Limiter,
         Fx::Ducking,
         Fx::Insert,
     ];

@@ -222,6 +222,7 @@ impl EngineHandle {
             buses: buses.into_iter().collect(),
             gates: params.take_gate_meters().into_iter().collect(),
             limiters: params.take_limiter_meters().into_iter().collect(),
+            strip_limiters: params.take_strip_limiter_meters().into_iter().collect(),
             compressors: params.take_compressor_meters().into_iter().collect(),
             ducking: params.take_duck_meters().into_iter().collect(),
         }

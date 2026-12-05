@@ -1,4 +1,4 @@
-//! The bus limiter: keeps a bus's output under its ceiling.
+//! The safety limiter: keeps a strip or a bus's output under its ceiling.
 
 use super::{reach_99, step_towards};
 use weir_protocol::{db_to_linear, Limiter};
@@ -47,7 +47,7 @@ pub(crate) struct LimiterRt {
 }
 
 impl LimiterRt {
-    /// A limiter for `channels` channels. Strips have none.
+    /// A limiter for `channels` channels; none for one that never limits.
     pub(crate) fn new(channels: usize) -> Self {
         Self {
             delay: vec![vec![0.0; MAX_LOOKAHEAD]; channels],
@@ -92,7 +92,7 @@ impl LimiterRt {
     }
 
     /// Whether it has nothing to do: switched off and faded out, or built
-    /// for a strip, which has no limiter.
+    /// without channels.
     pub(super) fn is_idle(&self, limiter: &Limiter) -> bool {
         (self.idle && !limiter.enabled) || self.delay.is_empty()
     }

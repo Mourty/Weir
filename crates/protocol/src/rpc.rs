@@ -799,6 +799,9 @@ pub struct StripPatch {
     /// Change its compressor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compressor: Option<CompressorPatch>,
+    /// Change its limiter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limiter: Option<LimiterPatch>,
     /// Change its ducking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ducking: Option<DuckingPatch>,

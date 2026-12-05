@@ -237,9 +237,17 @@ impl App {
             view.reduction = view.reduction.min(c.reduction_db);
         }
         self.duck_views = m.ducking.clone().into_iter().collect();
-        self.reductions.retain(|id, _| m.limiters.contains_key(id));
-        for (id, &gr) in &m.limiters {
-            let shown = self.reductions.entry(*id).or_insert(0.0);
+        self.reductions.retain(|target, _| match target {
+            StripOrBus::Strip(id) => m.strip_limiters.contains_key(id),
+            StripOrBus::Bus(id) => m.limiters.contains_key(id),
+        });
+        let strips = m
+            .strip_limiters
+            .iter()
+            .map(|(id, gr)| (StripOrBus::Strip(*id), gr));
+        let buses = m.limiters.iter().map(|(id, gr)| (StripOrBus::Bus(*id), gr));
+        for (target, &gr) in strips.chain(buses) {
+            let shown = self.reductions.entry(target).or_insert(0.0);
             *shown = shown.min(gr);
         }
         self.gate_views.retain(|id, _| m.gates.contains_key(id));

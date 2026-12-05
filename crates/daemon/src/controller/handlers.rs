@@ -679,6 +679,9 @@ fn set_strip(m: &mut MixerState, p: StripPatch) -> Result<Strip, RpcError> {
     if let Some(v) = &p.compressor {
         v.apply(&mut s.compressor);
     }
+    if let Some(v) = &p.limiter {
+        v.apply(&mut s.limiter);
+    }
     if let Some(v) = &p.ducking {
         v.apply(&mut s.ducking);
     }

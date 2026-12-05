@@ -430,6 +430,18 @@ pub struct StripArgs {
     /// Lift after compressing, in dB (0 to 24), or "auto".
     #[arg(long)]
     pub comp_lift: Option<String>,
+    /// Safety limiter on or off: keeps the strip under its ceiling in
+    /// every mix, after its fader.
+    #[arg(long)]
+    pub limiter: Option<String>,
+    /// The level the limiter never lets the strip go over, in dB (-60 to
+    /// 12).
+    #[arg(long, allow_negative_numbers = true)]
+    pub limiter_ceiling: Option<f32>,
+    /// How long the strip takes to come back up after the limiter turned it
+    /// down, in milliseconds (10 to 2000).
+    #[arg(long)]
+    pub limiter_release: Option<f32>,
     /// Ducking on or off: turn this strip down while other strips are heard.
     #[arg(long)]
     pub duck: Option<String>,
@@ -500,9 +512,13 @@ pub struct BusArgs {
     /// Safety limiter on or off.
     #[arg(long)]
     pub limiter: Option<String>,
-    /// The level the limiter never lets the bus go over, in dB.
+    /// The level the limiter never lets the bus go over, in dB (-60 to 12).
     #[arg(long, allow_negative_numbers = true)]
     pub limiter_ceiling: Option<f32>,
+    /// How long the bus takes to come back up after the limiter turned it
+    /// down, in milliseconds (10 to 2000).
+    #[arg(long)]
+    pub limiter_release: Option<f32>,
     /// A color: a name (orange, red, yellow, green, teal, blue, purple,
     /// pink, gray), "#rrggbb", or "none".
     #[arg(long)]

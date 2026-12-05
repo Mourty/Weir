@@ -136,6 +136,11 @@ fn strip_patch(a: StripArgs, m: &MixerState) -> Result<StripPatch> {
         enabled: flag(a.denoise.as_deref())?,
         amount: a.denoise_amount.map(|p| p / 100.0),
     };
+    let limiter = LimiterPatch {
+        enabled: flag(a.limiter.as_deref())?,
+        ceiling_db: a.limiter_ceiling,
+        release_ms: a.limiter_release,
+    };
     let insert = insert_patch(
         a.external_effects.as_deref(),
         a.external_effects_at.as_deref(),
@@ -158,6 +163,7 @@ fn strip_patch(a: StripArgs, m: &MixerState) -> Result<StripPatch> {
         subwoofer: flag(a.subwoofer.as_deref())?,
         eq: eq_switch(a.eq.as_deref())?,
         compressor: some_unless_default(compressor),
+        limiter: some_unless_default(limiter),
         ducking: some_unless_default(ducking),
         gate: some_unless_default(gate),
         denoise: some_unless_default(denoise),
@@ -178,7 +184,7 @@ pub fn bus(c: &mut Client, a: BusArgs, json: bool) -> Result<()> {
     let limiter = LimiterPatch {
         enabled: flag(a.limiter.as_deref())?,
         ceiling_db: a.limiter_ceiling,
-        release_ms: None,
+        release_ms: a.limiter_release,
     };
     let downmix = DownmixPatch {
         method: a.downmix.as_deref().map(parse_downmix).transpose()?,

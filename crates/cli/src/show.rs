@@ -24,11 +24,13 @@ pub fn status(st: &FullState) {
 
 /// The effects a strip has switched on, for the state table.
 pub fn strip_fx(s: &Strip) -> String {
+    let limiter = format!("lim {:+.0}", s.limiter.ceiling_db);
     let fx: Vec<&str> = [
         (s.denoise.enabled, "ns"),
         (s.gate.enabled, "gate"),
         (s.eq.enabled, "eq"),
         (s.compressor.enabled, "comp"),
+        (s.limiter.enabled, limiter.as_str()),
         (s.ducking.enabled, "duck"),
         (s.insert.enabled, "ext"),
     ]
@@ -272,6 +274,9 @@ pub fn strip(s: &Strip, st: &FullState) {
             if c.auto_makeup { " (auto)" } else { "" }
         );
     }
+    if s.limiter.enabled {
+        println!("  {}", limiter_line(&s.limiter));
+    }
     if s.ducking.enabled {
         let d = &s.ducking;
         let names = |ids: Vec<String>| {
@@ -333,19 +338,17 @@ pub fn strip(s: &Strip, st: &FullState) {
 /// A bus after a change.
 pub fn bus(b: &Bus, st: &FullState) {
     println!(
-        "bus {} '{}': {:+.1} dB{}{}{}{}",
+        "bus {} '{}': {:+.1} dB{}{}{}",
         b.id,
         b.name,
         b.gain_db,
         if b.mute { " MUTE" } else { "" },
         if b.mono { " MONO" } else { "" },
         if b.eq.enabled { " EQ" } else { "" },
-        if b.limiter.enabled {
-            format!(" limiter at {:+.1} dB", b.limiter.ceiling_db)
-        } else {
-            String::new()
-        },
     );
+    if b.limiter.enabled {
+        println!("  {}", limiter_line(&b.limiter));
+    }
     if b.delay_ms > 0.0 {
         println!("  delay {:.1} ms", b.delay_ms);
     }
@@ -357,6 +360,14 @@ pub fn bus(b: &Bus, st: &FullState) {
         println!("  external effects: {at}");
         println!("    {}", external_effects_devices(&b.name));
     }
+}
+
+/// A limiter that is on, for what `strip` and `bus` print.
+fn limiter_line(l: &Limiter) -> String {
+    format!(
+        "limiter: never over {:+.1} dB, back up in {:.0} ms",
+        l.ceiling_db, l.release_ms
+    )
 }
 
 /// The devices hardware strips and buses can use.

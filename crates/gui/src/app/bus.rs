@@ -50,7 +50,7 @@ impl App {
                     self.name_editor(ui, state, target, &b.name);
                     self.bus_band(ui, state, b, inner_w);
                     self.bus_fader_row(ui, state, b, lay, inner_w);
-                    self.readout_row(ui, inner_w, target, Some(b), |this, ui| {
+                    self.readout_row(ui, inner_w, target, &b.limiter, |this, ui| {
                         let key = Key::Gain(target);
                         let mut gain = this.value(key, b.gain_db);
                         if ui.add(db_field(&mut gain)).changed() {
@@ -164,20 +164,7 @@ impl App {
                 .entry(StripOrBus::Bus(b.id))
                 .or_default()
                 .shown(n_ch);
-            let mut ceiling = self.value(Key::BusCeiling(b.id), b.limiter.ceiling_db);
-            let reduction = self.reductions.get(&b.id).copied().unwrap_or(0.0);
-            let handle = widgets::ceiling_handle(
-                ui,
-                &mut ceiling,
-                b.limiter.enabled,
-                reduction,
-                lay.fader_h,
-            );
-            if handle.changed() {
-                self.set_value(Key::BusCeiling(b.id), ceiling);
-            }
-            widgets::field_context_menu(&handle, |ui| self.limiter_menu(ui, b));
-            ui.add_space(theme::CEILING_GAP);
+            let ceiling = self.ceiling_handle(ui, StripOrBus::Bus(b.id), &b.limiter, lay);
             let paint = self.meter_paint(state);
             let meter = widgets::meter(ui, &lv, &pk, lay.fader_h, &paint);
             if b.limiter.enabled {
@@ -294,7 +281,7 @@ impl App {
             ui.close();
         }
         ui.separator();
-        self.limiter_menu(ui, b);
+        self.limiter_menu(ui, target, &b.limiter);
         ui.separator();
         self.delay_menu(ui, b);
         ui.separator();
@@ -307,72 +294,6 @@ impl App {
             self.confirm_remove = Some((target, b.name.clone()));
             ui.close();
         }
-    }
-
-    /// Safety limiter settings for a bus, for its menus.
-    pub(super) fn limiter_menu(&mut self, ui: &mut Ui, b: &Bus) {
-        let mut on = b.limiter.enabled;
-        if ui
-            .checkbox(&mut on, "Safety limiter")
-            .on_hover_text("Keeps this bus from ever going over its ceiling")
-            .changed()
-        {
-            self.actions.push(Request::SetBus(BusPatch {
-                id: b.id,
-                limiter: Some(LimiterPatch {
-                    enabled: Some(Flag::from(on)),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            }));
-        }
-        if !b.limiter.enabled {
-            ui.label(
-                RichText::new("Off: nothing stops this bus going over 0 dB.")
-                    .size(11.0)
-                    .color(theme::p().text_dim),
-            );
-            return;
-        }
-        egui::Grid::new(("limiter", b.id))
-            .num_columns(2)
-            .show(ui, |ui| {
-                ui.label("Ceiling");
-                let key = Key::BusCeiling(b.id);
-                let mut ceiling = self.value(key, b.limiter.ceiling_db);
-                if ui
-                    .add(db_field(&mut ceiling))
-                    .on_hover_text("The level this bus never goes over")
-                    .changed()
-                {
-                    self.set_value(key, ceiling);
-                }
-                ui.end_row();
-                ui.label("Release");
-                let key = Key::BusRelease(b.id);
-                let mut release = self.value(key, b.limiter.release_ms);
-                if ui
-                    .add(
-                        egui::DragValue::new(&mut release)
-                            .speed(2.0)
-                            .range(10.0..=2000.0)
-                            .fixed_decimals(0)
-                            .suffix(" ms"),
-                    )
-                    .on_hover_text(
-                        "How long the bus takes to come back up after the limiter turned it down",
-                    )
-                    .changed()
-                {
-                    self.set_value(key, release);
-                }
-                ui.end_row();
-            });
-        ui.label(
-            RichText::new("Drag the handle left of the meter to move the ceiling.")
-                .size(11.0)
-                .color(theme::p().text_dim),
-        );
     }
 
     /// The delay of a bus, for its menus: holds its output back, so it can

@@ -1,9 +1,9 @@
 //! The sections for effects that follow the level: noise suppression, the
-//! noise gate and the compressor on strips, the safety limiter on buses.
+//! noise gate and the compressor on strips, the safety limiter on both.
 //! Each shows what it is doing right now as well as its settings.
 
 use super::section::{note, section_header, HeaderClick};
-use super::{CompView, FxWindow, GateView, Local, SIDE_W};
+use super::{CompView, FxTarget, FxWindow, GateView, Local, SIDE_W};
 use crate::theme;
 use egui::{pos2, vec2, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, Ui};
 use weir_protocol::*;
@@ -177,16 +177,21 @@ impl FxWindow {
         }
     }
 
-    /// A bus's safety limiter: on or off, its ceiling and release, and how
-    /// hard it is working.
+    /// A strip's or bus's safety limiter, `limiter` in the daemon: on or
+    /// off, its ceiling and release, and how hard it is working.
     pub(super) fn limiter_section(
         &mut self,
         ui: &mut Ui,
-        bus: &Bus,
+        target: FxTarget,
+        limiter: Limiter,
         reduction: Option<f32>,
         open: &mut bool,
     ) {
-        let mut l = self.limiter.as_ref().map_or(bus.limiter, |x| x.value);
+        let what = match target {
+            FxTarget::Strip(_) => "strip",
+            FxTarget::Bus(_) => "bus",
+        };
+        let mut l = self.limiter.as_ref().map_or(limiter, |x| x.value);
         let before = l;
         let summary = if l.enabled {
             format!(
@@ -218,10 +223,10 @@ impl FxWindow {
                         .suffix(" dB")
                         .fixed_decimals(1),
                 )
-                .on_hover_text(
-                    "The level this bus never goes over. -1 dB leaves a little room for \
-                     whatever records or hears it.",
-                );
+                .on_hover_text(format!(
+                    "The level this {what} never goes over. -1 dB leaves a little room for \
+                     whatever records or hears it."
+                ));
                 ui.add(
                     egui::Slider::new(&mut l.release_ms, 10.0..=2000.0)
                         .logarithmic(true)
@@ -229,17 +234,27 @@ impl FxWindow {
                         .suffix(" ms")
                         .fixed_decimals(0),
                 )
-                .on_hover_text(
-                    "How long the bus takes to come back up after the limiter turned it \
-                     down. Shorter is louder but can pump.",
-                );
+                .on_hover_text(format!(
+                    "How long the {what} takes to come back up after the limiter turned it \
+                     down. Shorter is louder but can pump."
+                ));
             });
-            note(
-                ui,
-                "Keeps this bus from ever going over the ceiling, so nothing that records \
-                 or hears it clips. It looks 1.5 ms ahead, which delays the bus that much \
-                 while it is on. The handle beside the bus's meter moves the ceiling too.",
-            );
+            let text = match target {
+                FxTarget::Strip(_) => {
+                    "Keeps this strip from ever going over the ceiling, in every bus it plays \
+                     in, without turning down the rest of their mixes. It comes after the \
+                     fader: pushing the fader up past the ceiling makes the limiter work \
+                     harder rather than the strip louder. It looks 1.5 ms ahead, which delays \
+                     the strip that much while it is on. The handle beside the strip's meter moves the \
+                     ceiling too."
+                }
+                FxTarget::Bus(_) => {
+                    "Keeps this bus from ever going over the ceiling, so nothing that records \
+                     or hears it clips. It looks 1.5 ms ahead, which delays the bus that much \
+                     while it is on. The handle beside the bus's meter moves the ceiling too."
+                }
+            };
+            note(ui, text);
         }
         if l != before {
             l.normalize();

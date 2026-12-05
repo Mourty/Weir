@@ -6,9 +6,10 @@
 
 use super::dialogs::RenameConfirm;
 use super::mixer::move_request;
-use super::App;
+use super::strip::db_field;
+use super::{App, Key};
 use crate::effects;
-use crate::fx_window::{FxTarget, Section};
+use crate::fx_window::Section;
 use crate::patch::CommonPatch;
 use crate::{theme, widgets};
 use egui::{vec2, Align, Color32, Layout, RichText, TextStyle, Ui};
@@ -225,24 +226,20 @@ impl App {
     }
 
     /// The row under a fader: the CLIP light, the level readout drawn by
-    /// `readout`, and on a bus the LIM light. A strip leaves the LIM light's
-    /// room empty so its readout stays centered.
+    /// `readout`, and the LIM light of `limiter`.
     pub(super) fn readout_row(
         &mut self,
         ui: &mut Ui,
         inner_w: f32,
         target: StripOrBus,
-        bus: Option<&Bus>,
+        limiter: &Limiter,
         readout: impl FnOnce(&mut Self, &mut Ui),
     ) {
         ui.horizontal(|ui| {
             let gap = ui.spacing().item_spacing.x;
             let mid_w = (inner_w - 2.0 * (theme::LAMP_W + gap)).max(40.0);
             let clipped = self.clips.contains(&target);
-            let what = match target {
-                StripOrBus::Strip(_) => "strip",
-                StripOrBus::Bus(_) => "bus",
-            };
+            let what = what(target);
             let tip = if clipped {
                 format!("This {what} clipped: it went over 0 dB.\nClick to clear.")
             } else {
@@ -256,37 +253,142 @@ impl App {
                 ui.set_width(mid_w);
                 readout(self, ui);
             });
-            match bus {
-                Some(b) => self.limiter_lamp(ui, b),
-                None => ui.add_space(theme::LAMP_W),
-            }
+            self.limiter_lamp(ui, target, limiter);
         });
     }
 
-    /// The LIM light: lit while the bus's limiter is holding it down.
-    fn limiter_lamp(&mut self, ui: &mut Ui, b: &Bus) {
-        let reduction = self.reductions.get(&b.id).copied().unwrap_or(0.0);
-        let limiting = b.limiter.enabled && reduction < -0.1;
-        let tip = if !b.limiter.enabled {
+    /// The LIM light: lit while the limiter is holding the strip or bus
+    /// down.
+    fn limiter_lamp(&mut self, ui: &mut Ui, target: StripOrBus, limiter: &Limiter) {
+        let reduction = self.reductions.get(&target).copied().unwrap_or(0.0);
+        let limiting = limiter.enabled && reduction < -0.1;
+        let what = what(target);
+        let tip = if !limiter.enabled {
             "Safety limiter off.".to_string()
         } else if limiting {
             format!(
-                "The safety limiter is turning this bus down by {:.1} dB to keep it under \
+                "The safety limiter is turning this {what} down by {:.1} dB to keep it under \
                  {:+.1} dB.",
-                -reduction, b.limiter.ceiling_db
+                -reduction, limiter.ceiling_db
             )
         } else {
             format!(
-                "Lights up while the safety limiter is keeping this bus under {:+.1} dB.",
-                b.limiter.ceiling_db
+                "Lights up while the safety limiter is keeping this {what} under {:+.1} dB.",
+                limiter.ceiling_db
             )
         };
         let r = widgets::lamp(ui, "LIM", limiting, theme::p().limit)
             .on_hover_text(format!("{tip}\nClick for the limiter's settings."));
         if r.clicked() {
-            self.open_fx_at(FxTarget::Bus(b.id), Section::Limiter);
+            self.open_fx_at(target, Section::Limiter);
         }
-        widgets::field_context_menu(&r, |ui| self.limiter_menu(ui, b));
+        widgets::field_context_menu(&r, |ui| self.limiter_menu(ui, target, limiter));
+    }
+
+    /// The limiter's ceiling handle left of a meter, and the gap after it.
+    /// Returns the ceiling it shows, for the line across the meter.
+    pub(super) fn ceiling_handle(
+        &mut self,
+        ui: &mut Ui,
+        target: StripOrBus,
+        limiter: &Limiter,
+        lay: &super::mixer::Metrics,
+    ) -> f32 {
+        let key = Key::Ceiling(target);
+        let mut ceiling = self.value(key, limiter.ceiling_db);
+        let reduction = self.reductions.get(&target).copied().unwrap_or(0.0);
+        let handle = widgets::ceiling_handle(
+            ui,
+            &mut ceiling,
+            limiter.enabled,
+            reduction,
+            lay.fader_h,
+            what(target),
+        );
+        if handle.changed() {
+            self.set_value(key, ceiling);
+        }
+        widgets::field_context_menu(&handle, |ui| self.limiter_menu(ui, target, limiter));
+        ui.add_space(theme::CEILING_GAP);
+        ceiling
+    }
+
+    /// Safety limiter settings for a strip or bus, for its menus.
+    pub(super) fn limiter_menu(&mut self, ui: &mut Ui, target: StripOrBus, limiter: &Limiter) {
+        let what = what(target);
+        let mut on = limiter.enabled;
+        if ui
+            .checkbox(&mut on, "Safety limiter")
+            .on_hover_text(format!(
+                "Keeps this {what} from ever going over its ceiling"
+            ))
+            .changed()
+        {
+            let patch = CommonPatch {
+                limiter: Some(LimiterPatch {
+                    enabled: Some(Flag::from(on)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            self.actions.push(patch.to(target));
+        }
+        if !limiter.enabled {
+            ui.label(
+                RichText::new(format!("Off: nothing stops this {what} going over 0 dB."))
+                    .size(11.0)
+                    .color(theme::p().text_dim),
+            );
+            return;
+        }
+        egui::Grid::new(("limiter", target))
+            .num_columns(2)
+            .show(ui, |ui| {
+                ui.label("Ceiling");
+                let key = Key::Ceiling(target);
+                let mut ceiling = self.value(key, limiter.ceiling_db);
+                if ui
+                    .add(db_field(&mut ceiling))
+                    .on_hover_text(format!("The level this {what} never goes over"))
+                    .changed()
+                {
+                    self.set_value(key, ceiling);
+                }
+                ui.end_row();
+                ui.label("Release");
+                let key = Key::Release(target);
+                let mut release = self.value(key, limiter.release_ms);
+                if ui
+                    .add(
+                        egui::DragValue::new(&mut release)
+                            .speed(2.0)
+                            .range(10.0..=2000.0)
+                            .fixed_decimals(0)
+                            .suffix(" ms"),
+                    )
+                    .on_hover_text(format!(
+                        "How long the {what} takes to come back up after the limiter turned it \
+                         down"
+                    ))
+                    .changed()
+                {
+                    self.set_value(key, release);
+                }
+                ui.end_row();
+            });
+        ui.label(
+            RichText::new("Drag the handle left of the meter to move the ceiling.")
+                .size(11.0)
+                .color(theme::p().text_dim),
+        );
+    }
+}
+
+/// "strip" or "bus", for what controls say.
+pub(super) fn what(target: StripOrBus) -> &'static str {
+    match target {
+        StripOrBus::Strip(_) => "strip",
+        StripOrBus::Bus(_) => "bus",
     }
 }
 

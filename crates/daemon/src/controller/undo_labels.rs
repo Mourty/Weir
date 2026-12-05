@@ -95,6 +95,7 @@ pub(super) fn undo_step(req: &Request, m: &MixerState) -> Option<Step> {
                 ["gate"] => format!("{name} gate"),
                 ["denoise"] => format!("{name} noise suppression"),
                 ["compressor"] => format!("{name} compressor"),
+                ["limiter"] => format!("{name} limiter"),
                 ["ducking"] => format!("{name} ducking"),
                 ["insert"] => format!("{name} external effects"),
                 _ => format!("Change {name}"),

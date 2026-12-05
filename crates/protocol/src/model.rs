@@ -617,8 +617,8 @@ pub(crate) fn without_colons(name: &str) -> String {
 /// A virtual strip is a playback device that applications choose as their
 /// output; a hardware strip captures from a microphone or any other source.
 /// Its sound passes through noise suppression, the gate, the equalizer and
-/// the compressor, then its fader, and then plays in every bus it is routed
-/// to, at that bus's send level.
+/// the compressor, then its fader and its limiter, and then plays in every
+/// bus it is routed to, at that bus's send level.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Strip {
     /// Unique among strips.
@@ -683,6 +683,10 @@ pub struct Strip {
     /// Compressor, applied after the equalizer and before the fader.
     #[serde(default, skip_serializing_if = "Compressor::is_default")]
     pub compressor: Compressor,
+    /// Safety limiter, after the fader and any external effects there.
+    /// Strips start with it off.
+    #[serde(default, skip_serializing_if = "Limiter::is_default")]
+    pub limiter: Limiter,
     /// Turning this strip down while other strips are heard, after its
     /// fader, in some or all of its mixes.
     #[serde(default, skip_serializing_if = "Ducking::is_default")]
@@ -720,6 +724,7 @@ impl Strip {
             gate: Gate::default(),
             eq: Equalizer::default(),
             compressor: Compressor::default(),
+            limiter: Limiter::default(),
             ducking: Ducking::default(),
             insert: Insert::default(),
         }
@@ -781,6 +786,10 @@ impl Strip {
         fix(
             self.compressor.normalize(),
             "had compressor settings out of range",
+        );
+        fix(
+            self.limiter.normalize(),
+            "had limiter settings out of range",
         );
 
         let d = &mut self.ducking;
@@ -1388,6 +1397,9 @@ pub struct Meters {
     /// are listed.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub limiters: BTreeMap<BusId, f32>,
+    /// The same for each strip with its limiter on.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub strip_limiters: BTreeMap<StripId, f32>,
     /// What each strip's compressor is doing. Only strips with the
     /// compressor on are listed.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1427,6 +1439,10 @@ impl Meters {
         }
         for (k, v) in &later.limiters {
             let e = self.limiters.entry(*k).or_insert(*v);
+            *e = e.min(*v);
+        }
+        for (k, v) in &later.strip_limiters {
+            let e = self.strip_limiters.entry(*k).or_insert(*v);
             *e = e.min(*v);
         }
         for (k, v) in &later.ducking {

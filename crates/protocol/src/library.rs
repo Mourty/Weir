@@ -70,6 +70,9 @@ pub struct StripMix {
     /// See [`Strip::compressor`].
     #[serde(default, skip_serializing_if = "Compressor::is_default")]
     pub compressor: Compressor,
+    /// See [`Strip::limiter`].
+    #[serde(default, skip_serializing_if = "Limiter::is_default")]
+    pub limiter: Limiter,
     /// See [`Strip::ducking`].
     #[serde(default, skip_serializing_if = "Ducking::is_default")]
     pub ducking: Ducking,
@@ -92,6 +95,7 @@ impl StripMix {
             gate: s.gate,
             eq: s.eq.clone(),
             compressor: s.compressor,
+            limiter: s.limiter,
             ducking: s.ducking.clone(),
         }
     }
@@ -123,6 +127,7 @@ impl StripMix {
         s.gate = self.gate;
         s.eq = self.eq.clone();
         s.compressor = self.compressor;
+        s.limiter = self.limiter;
         s.ducking = Ducking {
             buses: self.ducking.buses.iter().filter_map(bus).collect(),
             triggers: self
@@ -613,6 +618,34 @@ mod tests {
         // the scene's (off), not what it had.
         assert_eq!(now.buses[1].delay_ms, 40.0);
         assert!(!now.buses[0].limiter.enabled);
+    }
+
+    #[test]
+    fn a_strip_limiter_is_part_of_the_mix() {
+        let mut m = mixer();
+        m.strips[1].limiter = Limiter {
+            enabled: true,
+            ceiling_db: -9.0,
+            release_ms: 150.0,
+        };
+        let scene = Scene::capture(&m);
+        // Saved only where it differs from a new strip's.
+        let json = serde_json::to_value(&scene).unwrap();
+        assert!(json["strips"][0].get("limiter").is_none());
+        assert_eq!(json["strips"][1]["limiter"]["ceiling_db"], -9.0);
+
+        let mut now = mixer();
+        now.strips[0].limiter = Limiter::on();
+        scene.apply(&mut now);
+        assert_eq!(now.strips[1].limiter, m.strips[1].limiter);
+        assert!(!now.strips[0].limiter.enabled, "the scene's, which is off");
+        // A scene saved before strips had one leaves the limiter off.
+        let old: Scene = serde_json::from_value(serde_json::json!({
+            "strips": [{"id": 2, "name": "Music"}]
+        }))
+        .unwrap();
+        old.apply(&mut now);
+        assert!(!now.strips[1].limiter.enabled);
     }
 
     #[test]

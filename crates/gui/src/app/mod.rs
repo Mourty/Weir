@@ -89,8 +89,9 @@ enum Key {
     StripPan(StripId),
     /// A strip's level in one bus's mix.
     StripSend(StripId, BusId),
-    BusCeiling(BusId),
-    BusRelease(BusId),
+    /// A strip's or bus's limiter.
+    Ceiling(StripOrBus),
+    Release(StripOrBus),
     BusDelay(BusId),
     AppVolume(u32),
 }
@@ -238,10 +239,10 @@ pub struct App {
     /// Strips and buses that have clipped since their CLIP light was last
     /// cleared.
     clips: HashSet<StripOrBus>,
-    /// How far each bus's limiter is turning it down, as displayed: it
-    /// jumps to a new reduction and recovers slowly, so short bursts are
-    /// still readable.
-    reductions: HashMap<BusId, f32>,
+    /// How far each strip's and bus's limiter is turning it down, as
+    /// displayed: it jumps to a new reduction and recovers slowly, so short
+    /// bursts are still readable.
+    reductions: HashMap<StripOrBus, f32>,
     /// Whether the desktop's font is in use, once that has been decided.
     desktop_font: Option<bool>,
 }
@@ -478,10 +479,10 @@ impl App {
                     gate: self.gate_views.get(&id).copied(),
                     comp: self.comp_views.get(&id).copied(),
                     duck: self.duck_views.get(&id).copied(),
-                    limiter: None,
+                    limiter: self.reductions.get(&w.target).copied(),
                 },
-                FxTarget::Bus(id) => WindowMeters {
-                    limiter: self.reductions.get(&id).copied(),
+                FxTarget::Bus(_) => WindowMeters {
+                    limiter: self.reductions.get(&w.target).copied(),
                     ..Default::default()
                 },
             };
@@ -575,22 +576,22 @@ fn key_request(key: Key, v: f32) -> Request {
             pan: Some(v),
             ..Default::default()
         }),
-        Key::BusCeiling(id) => Request::SetBus(BusPatch {
-            id,
+        Key::Ceiling(target) => CommonPatch {
             limiter: Some(LimiterPatch {
                 ceiling_db: Some(v),
                 ..Default::default()
             }),
             ..Default::default()
-        }),
-        Key::BusRelease(id) => Request::SetBus(BusPatch {
-            id,
+        }
+        .to(target),
+        Key::Release(target) => CommonPatch {
             limiter: Some(LimiterPatch {
                 release_ms: Some(v),
                 ..Default::default()
             }),
             ..Default::default()
-        }),
+        }
+        .to(target),
         Key::BusDelay(id) => Request::SetBus(BusPatch {
             id,
             delay_ms: Some(v),

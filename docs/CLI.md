@@ -126,6 +126,9 @@ are. It prints the strip as it is afterwards.
 | `--comp-ratio N` | How hard, 1 to 20: 4 means every 4 dB over comes out as 1 dB over. |
 | `--comp-attack MS`, `--comp-release MS` | How quickly it turns down and lets go. |
 | `--comp-lift DB\|auto` | How far it turns the strip back up afterwards, 0 to 24, or `auto` to work it out. |
+| `--limiter on\|off` | The safety limiter, after the fader: keeps the strip under its ceiling in every bus it plays in, without turning down the rest of their mixes. |
+| `--limiter-ceiling DB` | The level it never goes over, -60 to 12. |
+| `--limiter-release MS` | How long the strip takes to come back up after being turned down, 10 to 2000. |
 | `--duck on\|off` | Ducking: turn this strip down while others are heard. |
 | `--duck-when STRIPS` | The strips that duck it, separated by commas. |
 | `--duck-by DB` | How far to turn it down. |
@@ -154,6 +157,7 @@ weirctl strip Browser --name Chat
 weirctl strip Mic --device alsa_input.usb-Blue_Yeti-00.analog-stereo
 weirctl strip Mic --denoise on --gate on --gate-threshold -40
 weirctl strip Mic --comp on --comp-threshold -24 --comp-ratio 4 --comp-lift auto
+weirctl strip Music --limiter on --limiter-ceiling -12
 weirctl strip Music --duck on --duck-when Mic --duck-in B1 --duck-by 12
 weirctl strip Music --layout 5.1 --upmix all --subwoofer on
 weirctl strip Mic --external-effects on --external-effects-at before-compressor
@@ -177,6 +181,7 @@ Changes a bus, and prints it as it is afterwards.
 | `--eq on\|off` | The equalizer. |
 | `--limiter on\|off` | The safety limiter, which keeps the bus from going over its ceiling. |
 | `--limiter-ceiling DB` | The level it never goes over, -60 to 12. |
+| `--limiter-release MS` | How long the bus takes to come back up after being turned down, 10 to 2000. |
 | `--downmix METHOD` | How it plays channels it has no speaker for: `standard`, `matrix`, or one part only: `front-only`, `center-only`, `lfe-only`, `surround-only`. |
 | `--center-level DB` | The center channel's level in the downmix: `0`, `-3` (standard), `-4.5` or `-6`. |
 | `--surround-level DB\|off` | The surround channels' level: `0`, `-3` (standard), `-6` or `off`. |

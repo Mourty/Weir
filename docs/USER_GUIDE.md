@@ -194,7 +194,7 @@ From top to bottom:
   playing into a virtual one.
 * **Pan**, from left to right. Double-click it to center it.
 * **The meter and the fader.** The meter shows the level after the strip's
-  effects and fader, one bar per channel, with a mark that holds each peak
+  effects, fader and limiter, one bar per channel, with a mark that holds each peak
   for a moment, and a scale in dB beside it. It is green, yellow from
   -12 dB and red from 0 dB, unless you pick other colors (see
   [Preferences](#preferences)). Above it, a number says how loud it is
@@ -204,14 +204,18 @@ From top to bottom:
   dragging for fine control.
 * **Routing buttons**, one per bus, beside the fader: lit when the strip is
   sent to that bus. See [Who hears what](#who-hears-what).
-* **CLIP** and the level. The level can be typed into. CLIP lights up, and
-  stays lit until clicked, when the strip reaches full scale: something is
-  too loud and will distort.
+* **The ceiling handle**, a small triangle left of the meter, while the
+  strip's safety limiter is on (see
+  [Safety limiter](#safety-limiter-and-clip-lights)).
+* **CLIP**, the level, and **LIM**. The level can be typed into. CLIP
+  lights up, and stays lit until clicked, when the strip reaches full
+  scale: something is too loud and will distort. LIM lights while the
+  strip's limiter is holding it down; click it for the limiter's settings.
 * **Effect switches**: **NS**, **Gate** and **EQ**, and **⚙**, which opens
   the strip's settings window. See [Effects](#effects).
 * **M** (mute), **S** (solo) and **…**, a menu with the settings window,
   the channel layout, moving and coloring the strip, resetting the fader
-  and pan, its [hotkeys](#hotkeys), and removing it.
+  and pan, its [hotkeys](#hotkeys), the safety limiter, and removing it.
 
 ### A bus
 
@@ -257,7 +261,7 @@ without your stream noticing.
 ## Effects
 
 Every strip has noise suppression, a noise gate, an equalizer, a compressor
-and ducking. Every bus has an equalizer and a safety limiter. Both can also
+and ducking. Every bus has an equalizer. Both have a safety limiter, and can also
 send their sound to another program for effects Weir does not have, and
 take it back: see [External effects](#external-effects). They are all off
 until you switch them on.
@@ -275,8 +279,8 @@ Each strip and bus has a settings window of its own, which can sit on
 another screen while you work. Along the top is the **signal chain**: every
 step the sound goes through, in order, lit where it is on.
 
-* A strip: noise suppression, gate, equalizer, compressor, fader, ducking,
-  upmix.
+* A strip: noise suppression, gate, equalizer, compressor, fader, safety
+  limiter, ducking, upmix.
 * A bus: downmix, equalizer, fader, safety limiter, delay.
 
 **Ext FX**, external effects, sits in the chain wherever you put them.
@@ -398,27 +402,40 @@ the strips it ducks.
 
 ### Safety limiter and clip lights
 
-Every bus has a **safety limiter**: a brake that stops the bus from ever
-going over a ceiling, turning it down just enough, for just as long as it
-needs to. It is what keeps a sudden shout or a loud sound effect from
-distorting your stream.
+Every bus and every strip has a **safety limiter**: a brake that stops it
+from ever going over a ceiling, turning it down just enough, for just as
+long as it needs to. On a bus, it is what keeps a sudden shout or a loud
+sound effect from distorting your stream.
 
-The small triangle left of a bus's meter is the ceiling, with a dashed line
-across the meter at the same level.
+The small triangle left of the meter is the ceiling, with a dashed line
+across the meter at the same level. A bus always has the triangle; a strip
+has it while its limiter is on.
 
 * **Drag** the triangle to move the ceiling. **Scroll** over it for
   half-decibel steps, and **double-click** it to put it back at -1 dB.
 * While the limiter is working, an amber bar hangs from the triangle, as
-  long as the amount it is turning the bus down by, and **LIM** lights up.
+  long as the amount it is turning the sound down by, and **LIM** lights
+  up.
 * **Click** LIM to open the limiter's settings: on or off, the ceiling, and
-  **release**, how quickly the bus comes back up afterwards.
+  **release**, how quickly the sound comes back up afterwards.
 * **Right-click** the triangle or LIM for the same, without the window.
+  The **…** menu has it too.
 
 Virtual buses start with the limiter on, at -1 dB: whatever records them
 would distort anything louder, and nobody listening to your stream can tell
-you it happened. Hardware buses start with it off. The limiter looks 1.5 ms
-ahead, so it catches a peak before it happens, and delays the bus by those
-1.5 ms while it is on.
+you it happened. Hardware buses and strips start with it off. The limiter
+looks 1.5 ms ahead, so it catches a peak before it happens, and delays the
+strip or bus by those 1.5 ms while it is on.
+
+**A strip's limiter** holds down that one source, after its fader, in
+every bus it plays in. A bus's limiter turns down the whole mix, so one
+loud game explosion also ducks your voice and the music on that bus for a
+moment; a limiter on the game's strip turns down only the game, and the
+rest of the mix carries on as it was. It is also one place to cap a strip
+that plays in several buses. Set its ceiling to the loudest you want that
+strip to get: a game at -12 dB, say, stays under -12 dB however loud it
+gets, while its quieter moments play as they are. Pushing the fader past
+the ceiling makes the limiter work harder rather than the strip louder.
 
 The **CLIP** light under every fader lights up when that strip or bus goes
 over full scale, the loudest a sound card or a recording can carry, and

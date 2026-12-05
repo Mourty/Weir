@@ -508,6 +508,7 @@ fields you give change.
 | `gate` | object, *optional* | Change its [noise gate](#gate). |
 | `eq` | object, *optional* | Change its [equalizer](#equalizer). |
 | `compressor` | object, *optional* | Change its [compressor](#compressor). |
+| `limiter` | object, *optional* | Change its [safety limiter](#limiter). |
 | `ducking` | object, *optional* | Change its [ducking](#ducking). |
 | `insert` | object, *optional* | Change its [external effects](#insert). |
 
@@ -545,11 +546,13 @@ weirctl raw set_strip '{"id": "Mic", "eq": {"enabled": true, "bands": [{"kind": 
 weirctl raw set_strip '{"id": "Music", "ducking": {"enabled": true, "triggers": ["Mic"], "amount_db": 15}}'
 weirctl raw set_strip '{"id": "Mic", "gate": {"enabled": "toggle"}}'
 weirctl raw set_strip '{"id": "Mic", "insert": {"enabled": true, "position": "before_compressor"}}'
+weirctl raw set_strip '{"id": "Music", "limiter": {"enabled": true, "ceiling_db": -12}}'
 ```
 
 ```python
 mixer.call("set_strip", id="Music", gain_db=-6)
 mixer.call("set_strip", id="Mic", gate={"enabled": True, "threshold_db": -40})
+mixer.call("set_strip", id="Music", limiter={"enabled": True, "ceiling_db": -12})
 
 strip = mixer.call("set_strip", id="Mic", mute="toggle")
 print(strip["name"], "is", "muted" if strip["mute"] else "live")
@@ -2517,6 +2520,7 @@ mixer shows them, left to right.
 | `device` | string | A hardware strip's device, by `name`, when it has one. |
 | `color` | string | `"#RRGGBB"`, when it has one. |
 | `denoise`, `gate`, `eq`, `compressor` | object | Its effects, in the order they work on the sound, all before the fader: [Denoise](#denoise), [Gate](#gate), [Equalizer](#equalizer), [Compressor](#compressor). |
+| `limiter` | object | Its safety [Limiter](#limiter), after the fader and any external effects there, before the strip goes into the mixes. Off when left out. |
 | `ducking` | object | [Ducking](#ducking), which turns the strip down in some mixes while others are heard, after the fader. |
 | `insert` | object | Its [external effects](#insert), which can go anywhere among the effects and the fader. |
 
@@ -2665,15 +2669,17 @@ dark theme's shades of the same colors.
 
 ### Limiter
 
-A bus's safety limiter: whatever comes in, the bus never goes over its
-ceiling, so nothing that records or hears it clips. It looks 1.5 ms ahead,
-and delays the bus that much while it is on.
+A safety limiter, after the fader: whatever comes in, the strip or bus
+never goes over its ceiling. On a bus, nothing that records or hears it
+clips. On a strip, it holds that one source down in every bus it plays in,
+without turning down the rest of their mixes. It looks 1.5 ms ahead, and
+delays the strip or bus that much while it is on.
 
 | Field | Default | |
 |---|---|---|
-| `enabled` | `false` | New virtual buses start with it on. |
-| `ceiling_db` | `-1` | The level the bus never goes over, -60 to +12 dB. |
-| `release_ms` | `300` | How long the bus takes to come back up after being turned down, 10 to 2000 ms. |
+| `enabled` | `false` | New virtual buses start with it on; other buses and strips with it off. |
+| `ceiling_db` | `-1` | The level it never goes over, -60 to +12 dB. |
+| `release_ms` | `300` | How long it takes to come back up after being turned down, 10 to 2000 ms. |
 
 ### Insert
 
@@ -2868,7 +2874,8 @@ at 48000 Hz is 21 ms of delay.
   "gates": {"1": {"level_db": -52.0, "reduction_db": -100.0}},
   "compressors": {"1": {"level_db": -14.0, "reduction_db": -6.5}},
   "ducking": {"2": -11.8},
-  "limiters": {"3": 0.0}
+  "limiters": {"3": 0.0},
+  "strip_limiters": {"2": -3.5}
 }
 ```
 
@@ -2877,14 +2884,15 @@ scale, per channel, with -100 for silence.
 
 | Field | |
 |---|---|
-| `strips` | Each strip's level after its effects and fader, by id. It does not include ducking, which only happens in the mixes. |
+| `strips` | Each strip's level after its effects, fader and limiter, by id. It does not include ducking, which only happens in the mixes. |
 | `buses` | Each bus's output, after its limiter. |
 | `gates` | Strips with their gate on: the level going in (`level_db`), to compare with the threshold, and how far the gate is turning the strip down right now (`reduction_db`: 0 while open, -100 when closed all the way). |
 | `compressors` | Strips with their compressor on: the level going in, and the most it turned the strip down since the previous message, before the lift. |
 | `ducking` | Strips with ducking on: the most it turned the strip down, in dB (0 or less). |
 | `limiters` | Buses with their limiter on: the most it turned the bus down. |
+| `strip_limiters` | Strips with their limiter on: the most it turned the strip down. |
 
-The last four are left out when empty.
+The last five are left out when empty.
 
 ### Spectrum
 

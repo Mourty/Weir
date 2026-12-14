@@ -111,8 +111,15 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/io.github.mour
   strongest, which new strips use; RNNoise's 2017 network, which
   strips made before keep until another is picked; and WebRTC's, the
   lightest on the processor.
-- The user guide explains how to send every application into one strip,
-  and how to show Weir's devices in Plasma's volume icon.
+- Weir shows and sets where applications without a rule play and what
+  applications listen to, the system's default output and microphone:
+  from App rules, a strip's or bus's menu, or Preferences. Suggested by
+  Blacki73 and MajorMaxdom.
+- Weir's own strips and buses show their system volume, the one the
+  volume keys change on the strip everything else plays into, and can
+  change it.
+- The user guide explains how to show Weir's devices in Plasma's volume
+  icon.
 - The libraries Weir is built from are up to date.
 
 * Mon Nov 16 2026 Mourty <Mourt2@proton.me> - 1.4.2-1

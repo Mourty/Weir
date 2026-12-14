@@ -72,12 +72,14 @@
   <releases>
     <release version="1.5.0" date="2026-12-14">
       <description>
-        <p>A safety limiter on strips, CLIP lights you can set, and a choice of noise suppressors.</p>
+        <p>A safety limiter on strips, CLIP lights you can set, a choice of noise suppressors, and the system's default output and microphone in Weir.</p>
         <ul>
           <li>Strips can have a safety limiter too, as buses do: it holds one loud source down, such as a game or a browser tab, without turning down everything else on the bus. Suggested by ZEROX7.</li>
           <li>Each strip and bus chooses how its CLIP light works: lit until clicked, going out by itself after a few seconds, or switched off.</li>
           <li>Noise suppression has a choice of three: RNNoise 0.2, the newest and strongest, which new strips use; RNNoise's 2017 network, which strips made before keep until another is picked; and WebRTC's, the lightest on the processor.</li>
-          <li>The user guide explains how to send every application into one strip, and how to show Weir's devices in Plasma's volume icon.</li>
+          <li>Weir shows and sets where applications without a rule play and what applications listen to, the system's default output and microphone: from App rules, a strip's or bus's menu, or Preferences. Suggested by Blacki73 and MajorMaxdom.</li>
+          <li>Weir's own strips and buses show their system volume, the one the volume keys change on the strip everything else plays into, and can change it.</li>
+          <li>The user guide explains how to show Weir's devices in Plasma's volume icon.</li>
           <li>The libraries Weir is built from are up to date.</li>
         </ul>
       </description>

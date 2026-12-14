@@ -124,6 +124,48 @@ pub enum Cmd {
         #[arg(long)]
         mute: Option<String>,
     },
+    /// Show the system's default output and microphone: where applications
+    /// play, and what they listen to, unless told otherwise.
+    Defaults,
+    /// Make a virtual strip the system's default output, so applications
+    /// without a rule play into it. Or a playback device, past Weir.
+    DefaultOutput {
+        /// The virtual strip, by name or id.
+        #[arg(required_unless_present = "device")]
+        strip: Option<String>,
+        /// A playback device instead, by its name from `devices`.
+        #[arg(long, conflicts_with = "strip")]
+        device: Option<String>,
+    },
+    /// Make a virtual bus the system's default microphone, so calls and
+    /// recording applications listen to it. Or an input device, past Weir.
+    DefaultInput {
+        /// The virtual bus, by name, label or id.
+        #[arg(required_unless_present = "device")]
+        bus: Option<String>,
+        /// An input device instead, by its name from `devices`.
+        #[arg(long, conflicts_with = "bus")]
+        device: Option<String>,
+    },
+    /// Set the system volume of a virtual strip's or bus's device: the one
+    /// the desktop's volume control and volume keys change.
+    SystemVolume {
+        /// The virtual strip, by name or id.
+        #[arg(long, required_unless_present = "bus", conflicts_with = "bus")]
+        strip: Option<String>,
+        /// The virtual bus, by name, label or id.
+        #[arg(long)]
+        bus: Option<String>,
+        /// The volume as the percentage the system shows, 0 to 100.
+        #[arg(long)]
+        percent: Option<f32>,
+        /// Change it by this many percentage points.
+        #[arg(long, allow_negative_numbers = true)]
+        by: Option<f32>,
+        /// on, off or toggle.
+        #[arg(long)]
+        mute: Option<String>,
+    },
     /// Bring the mixer window to the front, starting it if needed.
     Show,
     /// Restart Weir's service, as the tray's Restart Weir does.

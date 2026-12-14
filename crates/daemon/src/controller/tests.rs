@@ -1918,3 +1918,79 @@ fn the_window_holds_back_what_it_draws() {
     let now = r.ok("enter_safe_mode", json!({}));
     assert_eq!(now["why"], "asked");
 }
+
+#[test]
+fn defaults_and_system_volumes_are_checked_before_the_engine_is_asked() {
+    let mut r = Rig::new("system-sound");
+    let message = |r: &mut Rig, method: &str, params: Value| match r.call(method, params) {
+        Ok(v) => panic!("{method} worked but should not have: {v}"),
+        Err(e) => e.message,
+    };
+    // Only virtual strips and buses, named or numbered, have devices of
+    // Weir's to be defaults; with no engine the request gets that far.
+    assert!(
+        message(&mut r, "set_default_output", json!({"strip": "Mic"})).contains("hardware strip")
+    );
+    assert!(
+        message(&mut r, "set_default_output", json!({"strip": "Music"}))
+            .contains("engine disabled")
+    );
+    assert!(
+        message(&mut r, "set_default_input", json!({"bus": "Headset"})).contains("hardware bus")
+    );
+    assert!(message(&mut r, "set_default_input", json!({"bus": 3})).contains("engine disabled"));
+    assert_eq!(
+        message(&mut r, "set_default_output", json!({"strip": "Nope"})),
+        "no strip called 'Nope'"
+    );
+    assert!(message(
+        &mut r,
+        "set_default_output",
+        json!({"device": "alsa_output.x"})
+    )
+    .contains("no playback device called 'alsa_output.x'"));
+    assert_eq!(r.code("set_default_output", json!({})), -32602);
+    assert_eq!(
+        r.code("set_default_input", json!({"bus": 3, "device": "x"})),
+        -32602
+    );
+
+    // A system volume needs a change, a virtual strip or bus, and the
+    // system to have told what it is now.
+    assert_eq!(
+        r.code("set_system_volume", json!({"strip": "Music"})),
+        -32602
+    );
+    assert_eq!(
+        r.code(
+            "set_system_volume",
+            json!({"strip": "Music", "percent": 50, "volume_db": -6})
+        ),
+        -32602
+    );
+    assert!(message(
+        &mut r,
+        "set_system_volume",
+        json!({"strip": "Mic", "percent": 50})
+    )
+    .contains("device of its own"));
+    assert!(message(
+        &mut r,
+        "set_system_volume",
+        json!({"bus": "Stream Mic", "mute": true})
+    )
+    .contains("not shown a volume"));
+    r.c.inner.locked().system_volumes.strips.insert(
+        2,
+        SystemVolume {
+            volume_db: -9.3,
+            mute: false,
+        },
+    );
+    assert!(message(
+        &mut r,
+        "set_system_volume",
+        json!({"strip": "Music", "percent_delta": 5})
+    )
+    .contains("engine disabled"));
+}

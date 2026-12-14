@@ -32,7 +32,7 @@ use pipewire::context::ContextRc;
 use pipewire::core::CoreRc;
 use pipewire::link::Link;
 use pipewire::main_loop::MainLoopRc;
-use pipewire::metadata::Metadata;
+use pipewire::metadata::{Metadata, MetadataListener};
 use pipewire::node::{Node, NodeListener};
 use pipewire::properties::PropertiesBox;
 use pipewire::registry::RegistryRc;
@@ -44,7 +44,7 @@ use std::sync::Arc;
 use tracing::{debug, error, info, warn};
 use weir_protocol::{
     AppStream, BusId, ChannelPosition, DeviceInfo, EngineStatus, Insert, InsertStatus, MixerState,
-    StripId, StripOrBus, SystemVolumes,
+    StripId, StripOrBus, SystemDefaults, SystemVolumes,
 };
 
 /// `errno` values PipeWire reports errors with.
@@ -226,8 +226,14 @@ struct Runner {
     /// Lets callbacks hand work back to the command loop instead of
     /// re-entering the runner while it is already borrowed.
     self_tx: pipewire::channel::Sender<EngineCommand>,
-    /// PipeWire's `default` metadata, where application targets are set.
+    /// PipeWire's `default` metadata, where application targets and the
+    /// system's default devices are set.
     metadata: Option<Metadata>,
+    /// Follows that metadata for the default devices.
+    metadata_listener: Option<MetadataListener>,
+    /// The default output and microphone the session manager settled on,
+    /// by `node.name`, updated by that listener.
+    defaults: Rc<RefCell<apps::DefaultNames>>,
     on_event: Rc<dyn Fn(EngineEvent) + Send>,
     /// Set when the state or the port set changed, cleared by `publish_params`.
     params_dirty: bool,
@@ -245,6 +251,7 @@ struct Runner {
     last_apps: Vec<AppStream>,
     last_status: Option<EngineStatus>,
     last_system_volumes: SystemVolumes,
+    last_defaults: SystemDefaults,
     /// Applications to put back on strips whose devices are being remade.
     pending_moves: Vec<PendingMove>,
     /// Whether each strip's and bus's external effects are connected, as
@@ -283,6 +290,8 @@ impl Wanted {
             EngineCommand::SetRecordTaps(taps) => self.record_taps = taps,
             EngineCommand::MoveApp { .. }
             | EngineCommand::SetAppVolume { .. }
+            | EngineCommand::SetDefault { .. }
+            | EngineCommand::SetSystemVolume { .. }
             | EngineCommand::AppsDirty
             | EngineCommand::FilterStateChanged
             | EngineCommand::LinkGone(..)
@@ -377,6 +386,8 @@ impl Connection {
             app_volumes: Rc::new(RefCell::new(BTreeMap::new())),
             self_tx: self_tx.clone(),
             metadata: None,
+            metadata_listener: None,
+            defaults: Rc::default(),
             on_event: on_event.clone(),
             params_dirty: true,
             old_params: VecDeque::new(),
@@ -387,6 +398,7 @@ impl Connection {
             last_apps: Vec::new(),
             last_status: None,
             last_system_volumes: SystemVolumes::default(),
+            last_defaults: SystemDefaults::default(),
             pending_moves: Vec::new(),
             inserts: Vec::new(),
             pending_relinks: Vec::new(),
@@ -592,6 +604,7 @@ fn report_lost(shared: &FilterShared, on_event: &Rc<dyn Fn(EngineEvent) + Send>)
     on_event(EngineEvent::Devices(Vec::new()));
     on_event(EngineEvent::Apps(Vec::new()));
     on_event(EngineEvent::SystemVolumes(SystemVolumes::default()));
+    on_event(EngineEvent::SystemDefaults(SystemDefaults::default()));
     on_event(EngineEvent::Inserts(Vec::new()));
 }
 
@@ -622,7 +635,10 @@ impl Runner {
         }
         if obj.type_ == ObjectType::Metadata && self.graph.default_metadata == Some(obj.id) {
             match self.registry.bind::<Metadata, _>(obj) {
-                Ok(m) => self.metadata = Some(m),
+                Ok(m) => {
+                    self.metadata_listener = Some(self.follow_defaults(&m));
+                    self.metadata = Some(m);
+                }
                 Err(e) => warn!("could not bind default metadata: {e}"),
             }
         }
@@ -644,6 +660,14 @@ impl Runner {
 
     /// Something went away in PipeWire.
     fn on_global_remove(&mut self, id: u32) {
+        // The session manager restarting takes its metadata, and the
+        // defaults with it, until it makes them again.
+        if self.graph.default_metadata == Some(id) {
+            self.metadata_listener = None;
+            self.metadata = None;
+            *self.defaults.borrow_mut() = apps::DefaultNames::default();
+            self.emit_devices_apps();
+        }
         self.app_nodes.remove(&id);
         self.app_volumes.borrow_mut().remove(&id);
         if self.graph.remove_global(id) {
@@ -709,6 +733,12 @@ impl Runner {
                 volume_db,
                 mute,
             } => self.set_app_volume(app, volume_db, mute),
+            EngineCommand::SetDefault { input, device } => self.set_default(input, &device),
+            EngineCommand::SetSystemVolume {
+                target,
+                volume_db,
+                mute,
+            } => self.set_system_volume(target, volume_db, mute),
             EngineCommand::AppsDirty => self.emit_devices_apps(),
             EngineCommand::FilterStateChanged => self.emit_status(),
             EngineCommand::LinkGone(out_port, in_port) => self.link_gone(out_port, in_port),
@@ -924,8 +954,8 @@ impl Runner {
         self.params_dirty = false;
     }
 
-    /// Tell the daemon about devices, applications and system volumes, when
-    /// they changed.
+    /// Tell the daemon about devices, applications, system volumes and the
+    /// default devices, when they changed.
     fn emit_devices_apps(&mut self) {
         let devices = self.graph.devices();
         if devices != self.last_devices {
@@ -941,6 +971,11 @@ impl Runner {
         if system != self.last_system_volumes {
             self.last_system_volumes = system.clone();
             (self.on_event)(EngineEvent::SystemVolumes(system));
+        }
+        let defaults = self.system_defaults();
+        if defaults != self.last_defaults {
+            self.last_defaults = defaults.clone();
+            (self.on_event)(EngineEvent::SystemDefaults(defaults));
         }
     }
 

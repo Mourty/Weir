@@ -1574,6 +1574,9 @@ pub struct FullState {
     /// The volumes the system has set on Weir's virtual devices.
     #[serde(default)]
     pub system_volumes: SystemVolumes,
+    /// The system's default output and microphone.
+    #[serde(default)]
+    pub system_defaults: SystemDefaults,
     /// Whether the external effects of each strip and bus that has them
     /// on are connected.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1615,9 +1618,10 @@ pub struct InsertStatus {
 }
 
 /// The volume the system has set on one of Weir's own virtual
-/// devices, with KDE's volume control or pavucontrol. It turns everything
-/// going through that device up or down before (for a strip) or after (for
-/// a bus) Weir. Weir shows it and never changes it.
+/// devices, with the desktop's volume control, its volume keys or
+/// pavucontrol. It turns everything going through that device up or down
+/// before (for a strip) or after (for a bus) Weir. Weir changes it only
+/// when asked, with `set_system_volume`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SystemVolume {
     /// The loudest channel's gain, in dB; 0 is full volume.
@@ -1630,13 +1634,64 @@ impl SystemVolume {
     /// The volume as a percentage the way KDE and pavucontrol show it: they
     /// use a cubic scale, so 70% there is about -9.3 dB.
     pub fn percent(&self) -> f32 {
-        db_to_linear(self.volume_db).cbrt() * 100.0
+        // Not `db_to_linear`: the system's scale goes on far below the
+        // faders' -60 dB, which is only 10% here.
+        if self.volume_db <= METER_FLOOR_DB {
+            0.0
+        } else {
+            10f32.powf(self.volume_db / 20.0).cbrt() * 100.0
+        }
     }
 
     /// Whether it is turning anything down.
     pub fn is_reducing(&self) -> bool {
         self.mute || self.volume_db < -0.05
     }
+
+    /// A percentage on the system's scale, as [`percent`](Self::percent)
+    /// gives it, as a level in dB.
+    pub fn db_of_percent(percent: f32) -> f32 {
+        linear_to_db((percent.max(0.0) / 100.0).powi(3))
+    }
+
+    /// A level in dB as the linear gain the system keeps, silence at
+    /// [`METER_FLOOR_DB`].
+    pub fn linear_of_db(volume_db: f32) -> f32 {
+        if volume_db <= METER_FLOOR_DB {
+            0.0
+        } else {
+            10f32.powf(volume_db.min(0.0) / 20.0)
+        }
+    }
+}
+
+/// Where applications play and what they listen to when nothing else says:
+/// the system's default output and microphone. Every desktop's sound
+/// settings show and change these same two.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct SystemDefaults {
+    /// The default output. Applications without a rule, and without an
+    /// output picked in their own settings, play here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<DefaultDevice>,
+    /// The default microphone. Calls and recording applications listen to
+    /// it unless one is picked in their own settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<DefaultDevice>,
+}
+
+/// One of the system's defaults: a device, and the strip or bus it
+/// belongs to when it is one of Weir's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct DefaultDevice {
+    /// The device's PipeWire node name, as in [`DeviceInfo::name`].
+    pub device: String,
+    /// The virtual strip whose device this is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip: Option<StripId>,
+    /// The virtual bus whose device this is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bus: Option<BusId>,
 }
 
 /// The system volumes of Weir's virtual devices, by the strip or bus
@@ -2034,6 +2089,25 @@ mod tests {
         m.normalize();
         assert_eq!(m.strips[0].color.as_deref(), Some("#E6913C"));
         assert_eq!(m.strips[1].color, None);
+    }
+
+    #[test]
+    fn percent_and_db_agree_both_ways() {
+        for percent in [100.0, 70.0, 40.0, 5.0, 3.0] {
+            let v = SystemVolume {
+                volume_db: SystemVolume::db_of_percent(percent),
+                mute: false,
+            };
+            assert!((v.percent() - percent).abs() < 0.05, "{percent}");
+        }
+        assert_eq!(SystemVolume::db_of_percent(100.0), 0.0);
+        let silent = SystemVolume {
+            volume_db: SystemVolume::db_of_percent(0.0),
+            mute: false,
+        };
+        assert_eq!(silent.percent(), 0.0);
+        assert_eq!(SystemVolume::linear_of_db(silent.volume_db), 0.0);
+        assert_eq!(SystemVolume::linear_of_db(6.0), 1.0);
     }
 
     #[test]

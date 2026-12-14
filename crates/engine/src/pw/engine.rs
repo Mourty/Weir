@@ -14,7 +14,7 @@ use std::thread::JoinHandle;
 use tracing::{error, warn};
 use weir_protocol::{
     AppStream, DeviceInfo, EngineStatus, InsertStatus, Meters, MixerState, SoloMode, Spectrum,
-    StripId, StripOrBus, SystemVolumes,
+    StripId, StripOrBus, SystemDefaults, SystemVolumes,
 };
 
 /// Something the engine could not do.
@@ -59,6 +59,16 @@ pub(super) enum EngineCommand {
         volume_db: Option<f32>,
         mute: Option<bool>,
     },
+    /// Make a device, by `node.name`, the system's default output, or its
+    /// default microphone when `input`.
+    SetDefault { input: bool, device: String },
+    /// Set the system volume and/or mute of a virtual strip's or virtual
+    /// bus's device.
+    SetSystemVolume {
+        target: StripOrBus,
+        volume_db: Option<f32>,
+        mute: Option<bool>,
+    },
     /// An application's volume changed underneath us, so republish the list.
     /// Sent by the node parameter callbacks to themselves.
     AppsDirty,
@@ -85,6 +95,8 @@ pub enum EngineEvent {
     Apps(Vec<AppStream>),
     /// The system volumes of Weir's own virtual devices.
     SystemVolumes(SystemVolumes),
+    /// The system's default output and microphone.
+    SystemDefaults(SystemDefaults),
     /// Whether the external effects of each strip and bus that has them on
     /// are connected.
     Inserts(Vec<InsertStatus>),
@@ -167,6 +179,28 @@ impl EngineHandle {
     ) -> Result<(), EngineError> {
         self.send(EngineCommand::SetAppVolume {
             app,
+            volume_db,
+            mute,
+        })
+    }
+
+    /// Make the device called `device` (its `node.name`) the system's
+    /// default output, or its default microphone when `input`: the setting
+    /// every desktop's sound settings change.
+    pub fn set_default(&self, input: bool, device: String) -> Result<(), EngineError> {
+        self.send(EngineCommand::SetDefault { input, device })
+    }
+
+    /// Set the system volume of a virtual strip's or bus's device, the one
+    /// the desktop's volume control shows. Absent fields are left alone.
+    pub fn set_system_volume(
+        &self,
+        target: StripOrBus,
+        volume_db: Option<f32>,
+        mute: Option<bool>,
+    ) -> Result<(), EngineError> {
+        self.send(EngineCommand::SetSystemVolume {
+            target,
             volume_db,
             mute,
         })

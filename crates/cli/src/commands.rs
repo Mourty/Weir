@@ -365,6 +365,148 @@ pub fn move_app(c: &mut Client, app: u32, strip: &str) -> Result<()> {
     Ok(())
 }
 
+pub fn defaults(c: &mut Client, json: bool) -> Result<()> {
+    let st = c.state()?;
+    if json {
+        return print_json(&st.system_defaults);
+    }
+    show::defaults(&st);
+    Ok(())
+}
+
+pub fn default_output(c: &mut Client, strip: Option<&str>, device: Option<String>) -> Result<()> {
+    let st = c.state()?;
+    let (params, said) = match (strip, device) {
+        (Some(key), _) => {
+            let id = find_strip(&st.mixer, key)?;
+            let name = st.mixer.strip(id).map_or(key, |s| s.name.as_str());
+            let said = format!("applications without a rule now play into '{name}'");
+            (
+                DefaultOutputParams {
+                    strip: Some(id),
+                    device: None,
+                },
+                said,
+            )
+        }
+        (None, Some(device)) => {
+            let said = format!(
+                "applications without a rule now play on {}",
+                described(&st, &device)
+            );
+            (
+                DefaultOutputParams {
+                    strip: None,
+                    device: Some(device),
+                },
+                said,
+            )
+        }
+        (None, None) => bail!("name a virtual strip, or a device with --device"),
+    };
+    c.call(&Request::SetDefaultOutput(params))?;
+    println!("{said}");
+    Ok(())
+}
+
+pub fn default_input(c: &mut Client, bus: Option<&str>, device: Option<String>) -> Result<()> {
+    let st = c.state()?;
+    let (params, said) = match (bus, device) {
+        (Some(key), _) => {
+            let id = find_bus(&st.mixer, key)?;
+            let name = st.mixer.bus(id).map_or(key, |b| b.name.as_str());
+            let said = format!("applications now listen to '{name}'");
+            (
+                DefaultInputParams {
+                    bus: Some(id),
+                    device: None,
+                },
+                said,
+            )
+        }
+        (None, Some(device)) => {
+            let said = format!("applications now listen to {}", described(&st, &device));
+            (
+                DefaultInputParams {
+                    bus: None,
+                    device: Some(device),
+                },
+                said,
+            )
+        }
+        (None, None) => bail!("name a virtual bus, or a device with --device"),
+    };
+    c.call(&Request::SetDefaultInput(params))?;
+    println!("{said}");
+    Ok(())
+}
+
+/// A device by its description when it has one.
+fn described(st: &FullState, device: &str) -> String {
+    st.devices
+        .iter()
+        .find(|d| d.name == device)
+        .map_or_else(|| format!("'{device}'"), |d| format!("'{}'", d.description))
+}
+
+pub fn system_volume(
+    c: &mut Client,
+    strip: Option<&str>,
+    bus: Option<&str>,
+    percent: Option<f32>,
+    by: Option<f32>,
+    mute: Option<&str>,
+) -> Result<()> {
+    let mute = flag(mute)?;
+    if percent.is_none() && by.is_none() && mute.is_none() {
+        bail!("pass --percent, --by or --mute");
+    }
+    let st = c.state()?;
+    let (strip, bus, name) = match (strip, bus) {
+        (Some(key), _) => {
+            let id = find_strip(&st.mixer, key)?;
+            let name = st
+                .mixer
+                .strip(id)
+                .map_or(key, |s| s.name.as_str())
+                .to_string();
+            (Some(id), None, name)
+        }
+        (None, Some(key)) => {
+            let id = find_bus(&st.mixer, key)?;
+            let name = st
+                .mixer
+                .bus(id)
+                .map_or(key, |b| b.name.as_str())
+                .to_string();
+            (None, Some(id), name)
+        }
+        (None, None) => bail!("pass --strip or --bus"),
+    };
+    c.call(&Request::SetSystemVolume(SystemVolumeParams {
+        strip,
+        bus,
+        percent,
+        volume_db: None,
+        percent_delta: by,
+        mute,
+    }))?;
+    let what: Vec<String> = [
+        percent.map(|p| format!("{p:.0}%")),
+        by.map(|b| format!("{b:+.0} points")),
+        mute.map(|m| match m {
+            Flag::Set(true) => "muted".into(),
+            Flag::Set(false) => "unmuted".into(),
+            Flag::Toggle => "mute toggled".into(),
+        }),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    println!("system volume of '{name}': {}", what.join(", "));
+    Ok(())
+}
+
 pub fn app_volume(
     c: &mut Client,
     app: u32,

@@ -43,6 +43,8 @@ const CAPABILITIES: &[&str] = &[
     "app_rules",
     "seen_apps",
     "system_volumes",
+    "system_defaults",
+    "set_system_volume",
     "external_effects",
     "hotkeys",
     "toggle",
@@ -118,6 +120,9 @@ impl Controller {
             Request::SetAppRules(p) => self.set_app_rules(p),
             Request::MoveApp(p) => self.move_app(p),
             Request::SetAppVolume(p) => self.set_app_volume(p),
+            Request::SetDefaultOutput(p) => self.set_default_output(p),
+            Request::SetDefaultInput(p) => self.set_default_input(p),
+            Request::SetSystemVolume(p) => self.set_system_volume(p),
             Request::SetSettings(p) => self.set_settings(p),
             Request::ShowWindow => self.show_window_request(),
             Request::Restart(p) => self.restart_request(p),
@@ -200,6 +205,7 @@ impl Controller {
             app_rules: inner.app_rules.clone(),
             library,
             system_volumes: inner.system_volumes.clone(),
+            system_defaults: inner.system_defaults.clone(),
             inserts: inner.inserts.clone(),
             hotkeys,
             update,
@@ -903,7 +909,7 @@ fn unsubscribe(subs: &mut Subscriptions, p: SubscribeParams) -> Value {
 }
 
 /// The error for a strip, bus or app that does not exist.
-fn unknown(what: &str, id: u32) -> RpcError {
+pub(super) fn unknown(what: &str, id: u32) -> RpcError {
     RpcError::application(format!("no {what} with id {id}"))
 }
 

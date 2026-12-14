@@ -2639,6 +2639,7 @@ dependencies = [
  "pipewire",
  "pipewire-sys",
  "realfft",
+ "serde_json",
  "sonora",
  "thiserror",
  "tracing",

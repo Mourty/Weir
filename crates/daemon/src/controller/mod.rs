@@ -25,6 +25,7 @@ mod recorder;
 mod rules;
 mod safe;
 mod sounds;
+mod system_sound;
 mod transfer;
 mod undo_labels;
 mod updates;
@@ -134,6 +135,8 @@ struct Inner {
     setup: Option<String>,
     /// The system volumes of Weir's own devices.
     system_volumes: SystemVolumes,
+    /// The system's default output and microphone.
+    system_defaults: SystemDefaults,
     /// Whether each strip's and bus's external effects are connected.
     inserts: Vec<InsertStatus>,
     /// The hotkeys. `Err` holds why the hotkeys file could not be read, in
@@ -298,6 +301,7 @@ impl Controller {
                 scene: None,
                 setup: None,
                 system_volumes: SystemVolumes::default(),
+                system_defaults: SystemDefaults::default(),
                 inserts: Vec::new(),
                 hotkeys,
                 keys_status,
@@ -610,6 +614,10 @@ impl Controller {
                 EngineEvent::SystemVolumes(v) => {
                     inner.system_volumes = v.clone();
                     (Notification::SystemVolumesChanged(v), Vec::new(), None)
+                }
+                EngineEvent::SystemDefaults(d) => {
+                    inner.system_defaults = d.clone();
+                    (Notification::SystemDefaultsChanged(d), Vec::new(), None)
                 }
                 EngineEvent::Inserts(v) => {
                     inner.inserts = v.clone();

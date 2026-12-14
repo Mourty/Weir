@@ -89,6 +89,25 @@ fn run() -> Result<()> {
             gain_by,
             mute,
         } => commands::app_volume(c, app, gain, gain_by, mute.as_deref()),
+        Cmd::Defaults => commands::defaults(c, json),
+        Cmd::DefaultOutput { strip, device } => {
+            commands::default_output(c, strip.as_deref(), device)
+        }
+        Cmd::DefaultInput { bus, device } => commands::default_input(c, bus.as_deref(), device),
+        Cmd::SystemVolume {
+            strip,
+            bus,
+            percent,
+            by,
+            mute,
+        } => commands::system_volume(
+            c,
+            strip.as_deref(),
+            bus.as_deref(),
+            percent,
+            by,
+            mute.as_deref(),
+        ),
         Cmd::Show => commands::show_window(c),
         Cmd::Restart { window, safe } => commands::restart(c, window, safe),
         Cmd::SafeMode { action } => commands::safe_mode(c, action, json),

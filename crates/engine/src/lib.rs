@@ -19,8 +19,8 @@ pub use dsp::fold::StereoFold;
 pub use dsp::record::RecordTap;
 pub use dsp::sounds::{builtin_sound, SoundBank, SoundData};
 pub use pw::{
-    crash_on_purpose, library_version, Engine, EngineError, EngineEvent, EngineHandle,
-    EngineOptions,
+    crash_on_purpose, library_version, virtual_input_node_name, virtual_output_node_name, Engine,
+    EngineError, EngineEvent, EngineHandle, EngineOptions,
 };
 
 /// For the fuzz targets (`fuzz/` in the repository): the mixing code, run

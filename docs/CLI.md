@@ -246,10 +246,11 @@ weirctl move-bus Speakers 1
 | Command | |
 |---|---|
 | `weirctl move-app APP STRIP` | Move a playing application, by the id `weirctl apps` shows, to a virtual strip. |
+| `weirctl move-app APP --default-output` | Let it play where applications without a rule play, the system's default output. The system also forgets where it was moved before, so it starts there next time. |
 | `weirctl app-volume APP [--gain DB] [--gain-by DB] [--mute on\|off\|toggle]` | Set an application's own volume, the one the system's volume control shows for it. |
 | `weirctl rules` | List where applications go when they start playing. |
 | `weirctl rule APP STRIP` | Always put an application on a strip when it starts playing, by the name `weirctl apps` shows or its program's name. `leave` in place of a strip leaves it alone. The strip may be one only a saved setup has: the rule waits for that setup. |
-| `weirctl unrule APP` | Remove its rule. |
+| `weirctl unrule APP` | Remove its rule. The application then plays on the system's default output: at once if it is playing, otherwise the next time it plays. |
 | `weirctl seen-apps` | List the applications heard playing in the last 90 days, newest first: when, the strip each last played into, and its rule. For making rules for applications that are not playing now. |
 | `weirctl forget-app APP` | Take an application off that list; not one playing now. |
 | `weirctl forget-app --all` | Forget every application heard, but those playing now. |
@@ -257,6 +258,7 @@ weirctl move-bus Speakers 1
 ```sh
 weirctl apps
 weirctl move-app 87 Music
+weirctl move-app 87 --default-output
 weirctl app-volume 87 --gain -6
 weirctl app-volume 87 --mute toggle
 weirctl rule Spotify Music

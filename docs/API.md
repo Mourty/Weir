@@ -869,27 +869,36 @@ const firefox = weir.find(await mixer.call("list_apps"), "Firefox");
 #### `move_app`
 
 Move an application to a virtual strip, as if it had picked that device
-itself.
+itself. Or let it play on the system's default output, where applications
+without a rule play, whatever moved it before.
+
+The system remembers where each application was last moved, by this
+request, by a rule or in its own sound settings, and puts it there again
+each time it starts. `default_output` makes it forget.
 
 | Parameter | Type | |
 |---|---|---|
 | `app` | number | The application's `id`, from [`list_apps`](#list_apps). |
 | `strip` | id or name | A virtual strip. |
+| `default_output` | bool | `true` in place of `strip`: the system's default output, see [`set_default_output`](#set_default_output). |
 
 Returns `null`. The move shows in the next `apps_changed`.
 
 ```sh
 weirctl raw move_app '{"app": 87, "strip": "Browser"}'
+weirctl raw move_app '{"app": 87, "default_output": true}'
 ```
 
 ```python
 firefox = weir.find(mixer.call("list_apps"), "Firefox")
 mixer.call("move_app", app=firefox["id"], strip="Browser")
+mixer.call("move_app", app=firefox["id"], default_output=True)
 ```
 
 ```js
 const firefox = weir.find(await mixer.call("list_apps"), "Firefox");
 await mixer.call("move_app", { app: firefox.id, strip: "Browser" });
+await mixer.call("move_app", { app: firefox.id, default_output: true });
 ```
 
 #### `set_app_volume`
@@ -1008,6 +1017,12 @@ Say where applications go when they start playing. A rule matches an
 application by its `name` or `binary`, ignoring case, and moves it to a
 strip as soon as it appears. After that it stays wherever it is put, so
 moving it by hand is respected. Loading a setup applies the rules afresh.
+
+Taking away a rule that put an application on a strip, or changing it to
+leave the application alone, lets the application go: it plays on the
+system's default output, at once if it is playing, otherwise the next time
+it plays. Without that, the system would keep putting it on the strip the
+rule last moved it to (see [`move_app`](#move_app)).
 
 Rules keep their strip by name, so they work with every setup: a rule for
 a strip the mixer does not have now waits for a setup that has one, and

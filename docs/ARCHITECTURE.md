@@ -284,6 +284,17 @@ are not part of the mixer, so there is no undo, no scene and nothing in
 Weir's files, and the desktop and its volume keys change them too. Only
 `Audio/Sink` nodes can be the default output, which Weir's strips are.
 
+Weir moves an application by setting `target.object` on its stream in the
+same metadata, and WirePlumber (0.4 and 0.5 alike) saves every such target
+as where that application goes from then on, keyed by its name, until
+the target is set to `-1`: no chosen place, so it follows the default.
+A rule's moves are saved like any other, so an application whose rule is
+taken away would keep going to the rule's strip and never follow the
+default. So taking away a rule that placed an application (`rules.rs`,
+`note_rules_taken_away`) sets its streams to `-1` at once, or, when it is
+not playing, puts it on the config's `let_go` list until it next plays.
+`move_app` with `default_output` does the same by hand.
+
 **Applications heard** (`seen_apps.rs`) are kept so rules can be made for
 ones not playing now. Each list of applications the engine reports is
 compared with the one before, by name: a name not playing before starts

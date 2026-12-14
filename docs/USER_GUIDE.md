@@ -94,12 +94,17 @@ output device. There are three ways:
   the strip's device, such as "Music (Weir)".
 * In Weir's **Apps** menu at the top right, which lists everything playing
   sound, pick an application and a strip under **Move to**. On a virtual
-  strip, clicking an application's name does the same.
+  strip, clicking an application's name does the same. **Play where
+  everything else plays** in the same menu sends it back to the system's
+  default output.
 * Let a **rule** do it every time. In the **Apps** menu, pick an application
   and **Always play … into** a strip; or open **Rules…** from the same menu
   to see and change them all. A rule moves an application as soon as it
   starts playing. Move it by hand afterwards and it stays where you put it.
-  A rule set to **leave alone** keeps Weir's hands off it. Rules remember
+  A rule set to **leave alone** keeps Weir's hands off it. Remove a rule
+  (or set it to leave alone) and the application plays where everything
+  else plays again: at once if it is playing, otherwise the next time it
+  starts. Rules remember
   the strip's name, so they work in every setup: in a setup without that
   strip the rule waits, shown as "(not in this setup)".
 
@@ -123,10 +128,12 @@ the default output in the desktop's sound settings, so the desktop shows
 the change, and your volume keys now turn that strip up and down (see
 [the system's volume on Weir's devices](#the-systems-volume-on-weirs-devices)).
 The strip shows a pill reading **everything else** with that volume on
-it. Two kinds slip past: an application you once moved by hand goes back
-where you moved it (move it onto the strip once, or give it a rule), and
-one that picks its own output in its settings, such as Discord or many
-games, ignores the default (a rule still moves it). While Weir is not
+it. Two kinds slip past: an application once moved somewhere, in Weir or
+in the desktop's sound settings, goes back there each time it starts,
+because the system remembers (choose **Play where everything else plays**
+in its menu once, or give it a rule); and one that picks its own output in
+its settings, such as Discord or many games, ignores the default (a rule
+still moves it). While Weir is not
 running its devices are gone, so the system plays on your speakers or
 headphones; it comes back to the strip when Weir does.
 
@@ -1326,14 +1333,18 @@ after you restart them. Their rules put them back on their strips. A
 recording keeps going, without the time PipeWire was away.
 
 **An application plays somewhere else.** PipeWire's session manager puts
-new applications on the system's default output. Move it with the **Apps**
-menu, which the session manager remembers for next time, or give it a rule.
+new applications on the system's default output, except one moved
+somewhere before: it remembers where each application was last moved, in
+Weir or in the desktop's sound settings, and puts it there again. Move it
+with the **Apps** menu, give it a rule, or choose **Play where everything
+else plays** in its menu to send it back to the default output for good.
 To send every application without a rule to one strip, make that strip
 the default output (see [Getting sound into Weir](#getting-sound-into-weir)).
 
 **An application is quiet.** Check its own volume slider under its strip,
-and whether the strip shows a yellow "system volume" note: the system's
-volume control may have Weir's device turned down.
+and whether the strip shows a yellow **System** pill: the system's volume
+control may have Weir's device turned down. Double-click the pill to put
+it back to 100%.
 
 **Noise suppression does nothing.** It only works at 48 kHz. The settings
 window says when PipeWire runs at another rate; hold it at 48 kHz under

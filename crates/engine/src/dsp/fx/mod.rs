@@ -1,7 +1,7 @@
 //! Per-strip and per-bus effects on the real-time thread: noise suppression,
-//! noise gate, equalizer and compressor on strips; equalizer, limiter and
-//! delay on buses; external effects on both; and the feeds a strip sends to
-//! subwoofers and surround speakers.
+//! noise gate, equalizer and compressor on strips; equalizer and delay on
+//! buses; the safety limiter and external effects on both; and the feeds a
+//! strip sends to subwoofers and surround speakers.
 //!
 //! Unlike the ramps in [`super::params`], effect state (filter memories, the
 //! gate's envelope, the noise suppressor's frames) must carry on smoothly
@@ -48,8 +48,8 @@ use weir_protocol::{
     linear_to_db, Compressor, CompressorMeter, Denoise, Gate, GateMeter, InsertPoint, Limiter,
 };
 
-/// Most channels a strip's gate and compressor look at, and a bus's limiter
-/// works on. Channels past this pass through unlimited.
+/// Most channels a strip's gate and compressor look at, and a limiter works
+/// on. Channels past this pass through unlimited.
 const MAX_LINKED_CHANNELS: usize = 16;
 
 /// Move `v` one `step` towards `target`, stopping there.
@@ -160,7 +160,6 @@ struct FxInner {
     bufs: Vec<Vec<f32>>,
     eq: EqRt,
     gate: GateRt,
-    /// Buses only; strips have an empty one.
     limiter: LimiterRt,
     /// Buses only; strips have an empty one.
     delay: DelayRt,
@@ -194,7 +193,7 @@ impl FxState {
     fn new(
         channels: usize,
         bufs: Vec<Vec<f32>>,
-        bus_channels: usize,
+        delay_channels: usize,
         surround_delay: usize,
     ) -> Self {
         Self {
@@ -203,8 +202,8 @@ impl FxState {
                 bufs,
                 eq: EqRt::new(channels),
                 gate: GateRt::new(),
-                limiter: LimiterRt::new(bus_channels),
-                delay: DelayRt::new(bus_channels),
+                limiter: LimiterRt::new(channels.min(MAX_LINKED_CHANNELS)),
+                delay: DelayRt::new(delay_channels),
                 sub: SubFilter::new(),
                 surround: SurroundFeed::new(surround_delay),
                 comp: CompRt::new(),
@@ -301,6 +300,15 @@ impl FxState {
         linear_to_db(g).min(0.0)
     }
 
+    /// Whether the limiter has anything to do: on, or still fading out
+    /// after being switched off.
+    ///
+    /// # Safety
+    /// Real-time thread only.
+    pub unsafe fn limiter_busy(&self, limiter: &Limiter) -> bool {
+        !self.inner.get_mut().limiter.is_idle(limiter)
+    }
+
     /// How far the limiter turned things down since the last read, in dB.
     pub fn take_limiter_db(&self) -> f32 {
         let g = f32::from_bits(self.limiter_gain.swap(1.0f32.to_bits(), Ordering::Relaxed));
@@ -346,14 +354,28 @@ pub struct StripFx<'a> {
     pub denoise_bank: Option<&'a DenoiseBank>,
     /// Its compressor.
     pub compressor: &'a Compressor,
+    /// Its limiter.
+    pub limiter: &'a Limiter,
+    /// Whether it has anything to do this cycle; see
+    /// [`FxState::limiter_busy`].
+    pub limiter_busy: bool,
     /// Its external effects.
     pub insert: &'a RtInsert,
     /// Whether they have anything to do this cycle; see
     /// [`FxState::insert_busy`].
     pub insert_busy: bool,
     /// Its fader's level per sample, which external effects after the
-    /// fader apply before sending.
+    /// fader and the limiter apply first.
     pub level: &'a [f32],
+}
+
+impl StripFx<'_> {
+    /// Whether the fader has to be applied in the chain rather than when
+    /// mixing: when external effects come after it, or the limiter is at
+    /// work, so they get the strip at its level.
+    pub fn fades(&self) -> bool {
+        self.limiter_busy || (self.insert_busy && self.insert.position == InsertPoint::AfterFader)
+    }
 }
 
 /// A strip's channels after its effects.
@@ -361,7 +383,7 @@ pub struct Processed<'a> {
     /// The first `n` samples of each channel.
     pub channels: &'a [Vec<f32>],
     /// Whether the fader has been applied already, as it has when external
-    /// effects come after it.
+    /// effects come after it or the limiter is on.
     pub faded: bool,
 }
 
@@ -400,7 +422,8 @@ impl StripFx<'_> {
     /// Run this strip's effects on `n` samples, reading each channel from
     /// `input(c)` (null is silence): noise suppression, gate, equalizer and
     /// compressor, in that order, with its external effects wherever they
-    /// sit, the fader included when they sit after it. Returns the
+    /// sit, then the fader and the limiter when either of those, or the
+    /// limiter, has to work on the strip at its level. Returns the
     /// processed channels, or `None` when every effect is off and settled,
     /// in which case the caller should use the input as it is.
     ///
@@ -424,7 +447,13 @@ impl StripFx<'_> {
         let analyzing = state.analyzing();
         let mono = &mut scratch.mono[..n];
 
-        if !denoise_busy && !gate_busy && fx.eq.is_idle() && !comp_busy && !self.insert_busy {
+        if !denoise_busy
+            && !gate_busy
+            && fx.eq.is_idle()
+            && !comp_busy
+            && !self.insert_busy
+            && !self.limiter_busy
+        {
             state.gate_gain.store(1.0f32.to_bits(), Ordering::Relaxed);
             if analyzing {
                 // Nothing changes the audio, so it goes in and out as is.
@@ -540,7 +569,7 @@ impl StripFx<'_> {
             ramp,
             scratch,
         );
-        let faded = self.insert_busy && self.insert.position == InsertPoint::AfterFader;
+        let faded = self.fades();
         if faded {
             for buf in bufs.iter_mut() {
                 buf[..n]
@@ -556,6 +585,21 @@ impl StripFx<'_> {
                 ramp,
                 scratch,
             );
+        }
+        // The limiter goes last, so nothing after the fader can push the
+        // strip past its ceiling.
+        if self.limiter_busy {
+            let mut chans: [&mut [f32]; MAX_LINKED_CHANNELS] = Default::default();
+            let count = bufs.len().min(MAX_LINKED_CHANNELS);
+            for (c, buf) in chans.iter_mut().zip(bufs.iter_mut()) {
+                *c = &mut buf[..n];
+            }
+            let lowest = fx
+                .limiter
+                .run(self.limiter, rate, ramp, &mut chans[..count], n);
+            state
+                .limiter_gain
+                .fetch_min(lowest.to_bits(), Ordering::Relaxed);
         }
         Some(Processed {
             channels: &fx.bufs[..channels],

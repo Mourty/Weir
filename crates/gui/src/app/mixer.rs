@@ -71,12 +71,13 @@ impl Metrics {
         }
     }
 
-    /// How wide a strip with `channels` channels is. Each strip is as wide
-    /// as its own meter needs, rather than all as wide as the widest, so
-    /// the scale, meter and fader sit the same distance apart on a mono
-    /// strip as on a 7.1 one.
-    pub(super) fn strip_w(&self, channels: usize) -> f32 {
-        (self.strip_row_w(channels) + FRAME_MARGINS).max(theme::STRIP_MIN_WIDTH)
+    /// How wide a strip with `channels` channels is, with room for the
+    /// ceiling handle when its `limiter` is on. Each strip is as wide as its
+    /// own meter needs, rather than all as wide as the widest, so the
+    /// scale, meter and fader sit the same distance apart on a mono strip
+    /// as on a 7.1 one.
+    pub(super) fn strip_w(&self, channels: usize, limiter: bool) -> f32 {
+        (self.strip_row_w(channels, limiter) + FRAME_MARGINS).max(theme::STRIP_MIN_WIDTH)
     }
 
     /// How wide a bus with `channels` channels is, likewise.
@@ -84,10 +85,17 @@ impl Metrics {
         (self.bus_row_w(channels) + FRAME_MARGINS).max(theme::BUS_MIN_WIDTH)
     }
 
-    /// The width of a strip's fader row: scale, meter, fader and routing
-    /// buttons, with the gaps between them.
-    pub(super) fn strip_row_w(&self, channels: usize) -> f32 {
+    /// The width of a strip's fader row: scale, the ceiling handle while
+    /// its `limiter` is on, meter, fader and routing buttons, with the gaps
+    /// between them.
+    pub(super) fn strip_row_w(&self, channels: usize, limiter: bool) -> f32 {
+        let handle = if limiter {
+            theme::CEILING_W + theme::CEILING_GAP
+        } else {
+            0.0
+        };
         self.scale_w
+            + handle
             + widgets::meter_width(channels)
             + theme::METER_GAP
             + theme::FADER_W
@@ -265,19 +273,24 @@ mod tests {
         let lay = Metrics::compute(900.0, &mixer, true, true);
         // A row with more channels is wider by just its meter: the gaps
         // either side of it stay the same.
-        let (stereo, surround) = (lay.strip_w(2), lay.strip_w(6));
+        let (stereo, surround) = (lay.strip_w(2, false), lay.strip_w(6, false));
         assert_eq!(
             surround - stereo,
             widgets::meter_width(6) - widgets::meter_width(2)
         );
-        assert_eq!(surround, lay.strip_row_w(6) + FRAME_MARGINS);
+        assert_eq!(surround, lay.strip_row_w(6, false) + FRAME_MARGINS);
+        // A strip with its limiter on makes room for the ceiling handle.
+        assert_eq!(
+            lay.strip_w(6, true) - surround,
+            theme::CEILING_W + theme::CEILING_GAP
+        );
         assert_eq!(
             lay.bus_w(8) - lay.bus_w(6),
             widgets::meter_width(8) - widgets::meter_width(6)
         );
         // Narrow ones keep room for the name and buttons.
         let bare = Metrics::compute(900.0, &mixer, false, false);
-        assert_eq!(bare.strip_w(1), theme::STRIP_MIN_WIDTH);
+        assert_eq!(bare.strip_w(1, false), theme::STRIP_MIN_WIDTH);
         assert_eq!(bare.bus_w(2), theme::BUS_MIN_WIDTH);
     }
 }

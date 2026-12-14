@@ -628,6 +628,27 @@ impl From<Ducking> for DuckingPatch {
     }
 }
 
+/// Partial update of a CLIP light. Absent fields are left unchanged; see
+/// [`ClipLight`].
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ClipLightPatch {
+    /// See [`ClipLight::enabled`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<Flag>,
+    /// See [`ClipLight::clear_after_s`]; 0 keeps it lit until clicked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear_after_s: Option<f32>,
+}
+
+impl ClipLightPatch {
+    /// Change `light` as this says, then bring it into range.
+    pub fn apply(&self, light: &mut ClipLight) {
+        switch(&mut light.enabled, self.enabled);
+        set(&mut light.clear_after_s, self.clear_after_s);
+        light.normalize();
+    }
+}
+
 /// Partial update of a limiter. Absent fields are left unchanged; see
 /// [`Limiter`].
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -787,6 +808,9 @@ pub struct StripPatch {
     )]
     #[schemars(with = "Option<Option<String>>")]
     pub color: Option<Option<String>>,
+    /// Change its CLIP light.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip_light: Option<ClipLightPatch>,
     /// Change its equalizer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eq: Option<EqPatch>,
@@ -799,6 +823,9 @@ pub struct StripPatch {
     /// Change its compressor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compressor: Option<CompressorPatch>,
+    /// Change its limiter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limiter: Option<LimiterPatch>,
     /// Change its ducking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ducking: Option<DuckingPatch>,
@@ -854,6 +881,9 @@ pub struct BusPatch {
     )]
     #[schemars(with = "Option<Option<String>>")]
     pub color: Option<Option<String>>,
+    /// Change its CLIP light.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip_light: Option<ClipLightPatch>,
     /// Change its equalizer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eq: Option<EqPatch>,
@@ -1523,6 +1553,27 @@ impl ServerMessage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_clip_light_time_is_kept_in_range() {
+        let mut l = ClipLight::default();
+        let time = |s: f32| ClipLightPatch {
+            clear_after_s: Some(s),
+            ..Default::default()
+        };
+        time(0.1).apply(&mut l);
+        assert_eq!(l.clears_after(), Some(CLIP_CLEAR_MIN_S));
+        ClipLightPatch {
+            enabled: Some(Flag::Toggle),
+            clear_after_s: Some(1e6),
+        }
+        .apply(&mut l);
+        assert_eq!((l.enabled, l.clear_after_s), (false, CLIP_CLEAR_MAX_S));
+        time(-3.0).apply(&mut l);
+        assert_eq!(l.clears_after(), None, "until clicked");
+        time(f32::NAN).apply(&mut l);
+        assert_eq!(l.clear_after_s, 0.0);
+    }
 
     #[test]
     fn request_roundtrip() {

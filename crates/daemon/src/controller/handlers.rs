@@ -653,6 +653,9 @@ fn set_strip(m: &mut MixerState, p: StripPatch) -> Result<Strip, RpcError> {
     if let Some(v) = p.color {
         s.color = v;
     }
+    if let Some(v) = &p.clip_light {
+        v.apply(&mut s.clip_light);
+    }
     if let Some(v) = &p.sends {
         for (bus, db) in v {
             s.sends.insert(*bus, db.clamp(GAIN_MIN_DB, GAIN_MAX_DB));
@@ -678,6 +681,9 @@ fn set_strip(m: &mut MixerState, p: StripPatch) -> Result<Strip, RpcError> {
     }
     if let Some(v) = &p.compressor {
         v.apply(&mut s.compressor);
+    }
+    if let Some(v) = &p.limiter {
+        v.apply(&mut s.limiter);
     }
     if let Some(v) = &p.ducking {
         v.apply(&mut s.ducking);
@@ -728,6 +734,9 @@ fn set_bus(m: &mut MixerState, p: BusPatch) -> Result<Bus, RpcError> {
     }
     if let Some(v) = p.color {
         b.color = v;
+    }
+    if let Some(v) = &p.clip_light {
+        v.apply(&mut b.clip_light);
     }
     if let Some(v) = &p.eq {
         if let Some(bands) = &v.bands {

@@ -14,8 +14,8 @@
 
 use crate::fx::{Compressor, Denoise, Ducking, Equalizer, Gate, Insert, Limiter};
 use crate::model::{
-    is_zero, Bus, BusId, BusKind, ChannelLayout, Downmix, MixerState, Strip, StripId, StripKind,
-    Upmix,
+    is_zero, Bus, BusId, BusKind, ChannelLayout, ClipLight, Downmix, MixerState, Strip, StripId,
+    StripKind, Upmix,
 };
 use crate::targets::TargetKind;
 use serde::{Deserialize, Serialize};
@@ -70,6 +70,9 @@ pub struct StripMix {
     /// See [`Strip::compressor`].
     #[serde(default, skip_serializing_if = "Compressor::is_default")]
     pub compressor: Compressor,
+    /// See [`Strip::limiter`].
+    #[serde(default, skip_serializing_if = "Limiter::is_default")]
+    pub limiter: Limiter,
     /// See [`Strip::ducking`].
     #[serde(default, skip_serializing_if = "Ducking::is_default")]
     pub ducking: Ducking,
@@ -92,6 +95,7 @@ impl StripMix {
             gate: s.gate,
             eq: s.eq.clone(),
             compressor: s.compressor,
+            limiter: s.limiter,
             ducking: s.ducking.clone(),
         }
     }
@@ -123,6 +127,7 @@ impl StripMix {
         s.gate = self.gate;
         s.eq = self.eq.clone();
         s.compressor = self.compressor;
+        s.limiter = self.limiter;
         s.ducking = Ducking {
             buses: self.ducking.buses.iter().filter_map(bus).collect(),
             triggers: self
@@ -288,6 +293,9 @@ pub struct SetupStrip {
     /// See [`Strip::color`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// See [`Strip::clip_light`].
+    #[serde(default, skip_serializing_if = "ClipLight::is_default")]
+    pub clip_light: ClipLight,
     /// See [`Strip::insert`]: switching external effects on makes devices
     /// another program is wired to, so they belong with the devices.
     #[serde(default, skip_serializing_if = "Insert::is_default")]
@@ -313,6 +321,9 @@ pub struct SetupBus {
     /// See [`Bus::color`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// See [`Bus::clip_light`].
+    #[serde(default, skip_serializing_if = "ClipLight::is_default")]
+    pub clip_light: ClipLight,
     /// See [`Bus::insert`].
     #[serde(default, skip_serializing_if = "Insert::is_default")]
     pub insert: Insert,
@@ -345,6 +356,7 @@ impl Setup {
                     layout: s.layout.clone(),
                     device: s.device.clone(),
                     color: s.color.clone(),
+                    clip_light: s.clip_light,
                     insert: s.insert,
                 })
                 .collect(),
@@ -358,6 +370,7 @@ impl Setup {
                     layout: b.layout.clone(),
                     device: b.device.clone(),
                     color: b.color.clone(),
+                    clip_light: b.clip_light,
                     insert: b.insert,
                 })
                 .collect(),
@@ -374,6 +387,7 @@ impl Setup {
                 .map(|s| Strip {
                     device: s.device.clone(),
                     color: s.color.clone(),
+                    clip_light: s.clip_light,
                     insert: s.insert,
                     ..Strip::new(s.id, s.name.clone(), s.kind, s.layout.clone())
                 })
@@ -384,6 +398,7 @@ impl Setup {
                 .map(|b| Bus {
                     device: b.device.clone(),
                     color: b.color.clone(),
+                    clip_light: b.clip_light,
                     insert: b.insert,
                     ..Bus::new(b.id, b.name.clone(), b.kind, b.layout.clone())
                 })
@@ -613,6 +628,53 @@ mod tests {
         // the scene's (off), not what it had.
         assert_eq!(now.buses[1].delay_ms, 40.0);
         assert!(!now.buses[0].limiter.enabled);
+    }
+
+    #[test]
+    fn a_strip_limiter_is_part_of_the_mix() {
+        let mut m = mixer();
+        m.strips[1].limiter = Limiter {
+            enabled: true,
+            ceiling_db: -9.0,
+            release_ms: 150.0,
+        };
+        let scene = Scene::capture(&m);
+        // Saved only where it differs from a new strip's.
+        let json = serde_json::to_value(&scene).unwrap();
+        assert!(json["strips"][0].get("limiter").is_none());
+        assert_eq!(json["strips"][1]["limiter"]["ceiling_db"], -9.0);
+
+        let mut now = mixer();
+        now.strips[0].limiter = Limiter::on();
+        scene.apply(&mut now);
+        assert_eq!(now.strips[1].limiter, m.strips[1].limiter);
+        assert!(!now.strips[0].limiter.enabled, "the scene's, which is off");
+        // A scene saved before strips had one leaves the limiter off.
+        let old: Scene = serde_json::from_value(serde_json::json!({
+            "strips": [{"id": 2, "name": "Music"}]
+        }))
+        .unwrap();
+        old.apply(&mut now);
+        assert!(!now.strips[1].limiter.enabled);
+    }
+
+    #[test]
+    fn the_clip_light_belongs_to_the_setup() {
+        let mut m = mixer();
+        m.strips[0].clip_light.enabled = false;
+        m.buses[1].clip_light.clear_after_s = 5.0;
+        let setup = Setup::capture(&m);
+        let back = setup.mixer();
+        assert!(!back.strips[0].clip_light.enabled);
+        assert_eq!(back.buses[1].clip_light.clears_after(), Some(5.0));
+        // Only a changed one is saved.
+        let json = serde_json::to_value(&setup).unwrap();
+        assert!(json["strips"][1].get("clip_light").is_none());
+        // A scene leaves it alone, being about how things sound.
+        let mut now = m.clone();
+        Scene::capture(&mixer()).apply(&mut now);
+        assert_eq!(now.strips[0].clip_light, m.strips[0].clip_light);
+        assert_eq!(now.buses[1].clip_light, m.buses[1].clip_light);
     }
 
     #[test]

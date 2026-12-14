@@ -78,6 +78,7 @@ fn effect_name(key: &str) -> Option<&'static str> {
         "insert" => "external effects",
         "limiter" => "limiter",
         "downmix" => "downmix",
+        "clip_light" => "CLIP light",
         _ => return None,
     })
 }

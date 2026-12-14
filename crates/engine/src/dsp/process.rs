@@ -3,10 +3,11 @@
 //! One cycle, for `n` samples:
 //!
 //! 1. Every bus output, and every output to external effects, is zeroed.
-//! 2. Each strip ramps its level, runs its effects, and adds each of its
-//!    channels into every bus through that bus's send matrix, with its
-//!    subwoofer and surround feeds when it has them. Its meter reads here,
-//!    after the fader.
+//! 2. Each strip ramps its level, runs its effects (the fader and limiter
+//!    too, when the limiter is on), and adds each of its channels into every
+//!    bus through that bus's send matrix, with its subwoofer and surround
+//!    feeds when it has them. Its meter reads here, after the fader and the
+//!    limiter.
 //! 3. Each bus folds to mono if asked, runs its equalizer, applies its
 //!    fader, then its limiter and its delay, and meters what comes out.
 //! 4. Sounds hotkeys play go to the engine's own `hotkey_sounds` output.
@@ -202,6 +203,7 @@ impl Processor {
         // External effects always hear the strip, even when it is silent
         // in every mix.
         let insert_busy = strip.fx.insert_busy(&strip.insert);
+        let limiter_busy = strip.fx.limiter_busy(&strip.limiter);
         if steady_level
             && lvl == 0.0
             && !insert_busy
@@ -222,10 +224,24 @@ impl Processor {
                 let trigger = &p.strips[t];
                 trigger.fx.heard(duck.threshold, trigger.gate.enabled)
             });
-        // External effects after the fader get the strip with its fader
-        // applied, and what comes back goes into the mixes as it is.
-        let faded = insert_busy && strip.insert.position == InsertPoint::AfterFader;
+        // External effects after the fader, and the limiter, get the strip
+        // with its fader applied, and what comes out goes into the mixes as
+        // it is.
         let fader: &[f32] = lvl_buf;
+        let effects = StripFx {
+            state: &strip.fx,
+            eq: &strip.eq,
+            gate: &strip.gate,
+            denoise: &strip.denoise,
+            denoise_bank: strip.denoise_bank.as_deref(),
+            compressor: &strip.compressor,
+            limiter: &strip.limiter,
+            limiter_busy,
+            insert: &strip.insert,
+            insert_busy,
+            level: fader,
+        };
+        let faded = effects.fades();
         let lvl_buf: &[f32] = if faded { &scratch.unity[..n] } else { fader };
         let ducked_buf = &mut scratch.ducked[..n];
         let ducking = strip.fx.duck(duck, heard, rate, lvl_buf, ducked_buf);
@@ -252,18 +268,8 @@ impl Processor {
             }
         };
 
-        // Noise suppression, gate, equalizer and compressor, when any is on.
-        let effects = StripFx {
-            state: &strip.fx,
-            eq: &strip.eq,
-            gate: &strip.gate,
-            denoise: &strip.denoise,
-            denoise_bank: strip.denoise_bank.as_deref(),
-            compressor: &strip.compressor,
-            insert: &strip.insert,
-            insert_busy,
-            level: fader,
-        };
+        // Noise suppression, gate, equalizer, compressor and limiter, when
+        // any is on.
         let processed = effects.process(n, rate, ramp, input, &mut self.fx_scratch);
         debug_assert_eq!(processed.as_ref().is_some_and(|p| p.faded), faded);
         let channel = |c: usize| -> Option<&[f32]> {
@@ -1111,6 +1117,130 @@ mod tests {
         // lookahead late).
         let quiet = peak(&rig.outputs[0][0]);
         assert!((quiet - 0.1).abs() < 0.002, "{quiet}");
+    }
+
+    #[test]
+    fn a_strip_limiter_holds_the_strip_under_its_ceiling_in_every_mix() {
+        // The mic, pushed up 6 dB on its fader, into two buses: one at its
+        // full level, one 10 dB down. The buses' own limiters are off.
+        let mut st = mic_only();
+        st.buses.push(Bus::new(
+            2,
+            "Stream",
+            BusKind::Hardware,
+            ChannelLayout::Mono,
+        ));
+        let mic = &mut st.strips[0];
+        mic.routes.insert(2);
+        mic.sends.insert(2, -10.0);
+        mic.gain_db = 6.0;
+        mic.limiter = Limiter {
+            enabled: true,
+            ceiling_db: -6.0,
+            ..Limiter::default()
+        };
+        let params = build_rt_params(&st, SoloMode::Exclusive, &NoPorts, None);
+        let mut rig = Rig::new(&st, 480);
+        let ceiling = db_to_linear(-6.0);
+        let mut worst = [0.0f32; 2];
+        let mut strip_peak = 0.0f32;
+        for block in 0..60 {
+            let amp = if (20..30).contains(&block) { 1.0 } else { 0.05 };
+            sine(&mut rig.inputs[0][0], block * 480, 440.0, amp);
+            rig.run(&params, 480);
+            if block > 2 {
+                for (w, out) in worst.iter_mut().zip(&rig.outputs) {
+                    *w = w.max(peak(&out[0]));
+                }
+                let (strips, _) = params.take_peaks();
+                strip_peak = strip_peak.max(db_to_linear(strips[0].1[0]));
+            }
+        }
+        assert!(worst[0] <= ceiling * 1.0001, "went over: {worst:?}");
+        // The limiter comes before the mixes, so the quieter one stays 10 dB
+        // under the ceiling.
+        let quieter = ceiling * db_to_linear(-10.0);
+        assert!(worst[1] <= quieter * 1.0001, "{worst:?}");
+        assert!(worst[1] > quieter * 0.9, "{worst:?}");
+        // The meter reads what the mixes get.
+        assert!(strip_peak <= ceiling * 1.0001, "{strip_peak} > {ceiling}");
+        let meters = params.take_strip_limiter_meters();
+        assert_eq!(meters.len(), 1);
+        assert!(params.take_limiter_meters().is_empty(), "no bus limits");
+        // Long after the burst, quiet audio passes at its own level with
+        // the fader's 6 dB, untouched.
+        let quiet = peak(&rig.outputs[0][0]);
+        let expect = 0.05 * db_to_linear(6.0);
+        assert!((quiet - expect).abs() < 0.002, "{quiet} vs {expect}");
+    }
+
+    #[test]
+    fn a_strip_limiter_reports_how_far_it_turned_the_strip_down() {
+        let mut st = mic_only();
+        st.strips[0].limiter = Limiter::on();
+        let params = build_rt_params(&st, SoloMode::Exclusive, &NoPorts, None);
+        let mut rig = Rig::new(&st, 480);
+        for block in 0..10 {
+            sine(&mut rig.inputs[0][0], block * 480, 440.0, 2.0);
+            rig.run(&params, 480);
+        }
+        let meters = params.take_strip_limiter_meters();
+        // A peak of +6 dB held under -1 dB: 7 dB down.
+        assert!((meters[0].1 + 7.0).abs() < 0.3, "{meters:?}");
+        assert!(peak(&rig.outputs[0][0]) <= db_to_linear(-1.0) * 1.0001);
+    }
+
+    #[test]
+    fn switching_a_strip_limiter_off_fades_it_out_and_stops_delaying() {
+        let mut st = mic_only();
+        st.strips[0].limiter = Limiter::on();
+        let on = build_rt_params(&st, SoloMode::Exclusive, &NoPorts, None);
+        st.strips[0].limiter.enabled = false;
+        let off = build_rt_params(&st, SoloMode::Exclusive, &NoPorts, None);
+        let mut rig = Rig::new(&st, 64);
+        rig.inputs[0][0].iter_mut().for_each(|v| *v = 0.5);
+        rig.settle(&on);
+        assert!(rig.outputs[0][0].iter().all(|&v| close(v, 0.5)));
+        // A step: with the limiter on it arrives a lookahead late.
+        rig.inputs[0][0].iter_mut().for_each(|v| *v = 0.25);
+        rig.run(&on, 8);
+        assert!(close(rig.outputs[0][0][0], 0.5), "held back while on");
+        rig.settle(&off);
+        // Off and faded out: straight through again, with no delay.
+        rig.inputs[0][0].iter_mut().for_each(|v| *v = 0.125);
+        rig.run(&off, 8);
+        assert!(rig.outputs[0][0].iter().all(|&v| close(v, 0.125)));
+        assert!(off.take_strip_limiter_meters().is_empty());
+    }
+
+    #[test]
+    fn a_strip_limiter_comes_after_external_effects_after_the_fader() {
+        // Effects after the fader hand back the strip twice as loud; the
+        // limiter still holds it under its ceiling.
+        let mut st = mic_with_effects(InsertPoint::AfterFader, InsertFallback::PassThrough);
+        st.strips[0].limiter = Limiter {
+            enabled: true,
+            ceiling_db: -12.0,
+            ..Limiter::default()
+        };
+        let params = build_rt_params(&st, SoloMode::Exclusive, &Effects(true), None);
+        let mut rig = Rig::new(&st, 480);
+        let ceiling = db_to_linear(-12.0);
+        let mut worst = 0.0f32;
+        for block in 0..30 {
+            sine(&mut rig.inputs[0][0], block * 480, 440.0, 0.5);
+            // The effects program doubles what it is sent.
+            let sent = rig.strip_sends[0][0].clone();
+            for (r, x) in rig.strip_returns[0][0].iter_mut().zip(&sent) {
+                *r = 2.0 * x;
+            }
+            rig.run(&params, 480);
+            if block > 2 {
+                worst = worst.max(peak(&rig.outputs[0][0]));
+            }
+        }
+        assert!(worst > ceiling * 0.9, "the limiter had something to do");
+        assert!(worst <= ceiling * 1.0001, "went over: {worst} > {ceiling}");
     }
 
     #[test]

@@ -191,6 +191,8 @@ pub struct RtStrip {
     pub denoise: Denoise,
     /// Its compressor.
     pub compressor: Compressor,
+    /// Its limiter.
+    pub limiter: Limiter,
     /// Present once noise suppression has been switched on for this strip.
     pub denoise_bank: Option<Arc<DenoiseBank>>,
     /// Its external effects.
@@ -290,6 +292,15 @@ impl RtParams {
             .iter()
             .filter(|b| b.limiter.enabled)
             .map(|b| (b.id, b.fx.take_limiter_db()))
+            .collect()
+    }
+
+    /// The same for each strip with its limiter on.
+    pub fn take_strip_limiter_meters(&self) -> Vec<(StripId, f32)> {
+        self.strips
+            .iter()
+            .filter(|s| s.limiter.enabled)
+            .map(|s| (s.id, s.fx.take_limiter_db()))
             .collect()
     }
 
@@ -572,6 +583,7 @@ fn build_strip(
         gate: s.gate,
         denoise: s.denoise,
         compressor: s.compressor,
+        limiter: s.limiter,
         denoise_bank,
         insert: RtInsert::new(StripOrBus::Strip(s.id), &s.insert, n, ports),
         record: None,

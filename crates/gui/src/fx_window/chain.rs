@@ -176,6 +176,7 @@ impl FxWindow {
                     .as_ref()
                     .map_or(s.ducking.enabled, |l| l.value.enabled);
                 let upmix = s.upmix != Upmix::Off || s.subwoofer;
+                let limiting = self.limiter.as_ref().map_or(s.limiter, |l| l.value);
                 vec![
                     Link::switch(
                         "NS",
@@ -200,6 +201,13 @@ impl FxWindow {
                         "Compressor",
                     ),
                     Link::always("Fader", Section::Fader, "The fader, pan and mute"),
+                    Link::switch(
+                        "Limiter",
+                        limiting.enabled,
+                        p.limit,
+                        Some(Section::Limiter),
+                        "Safety limiter",
+                    ),
                     Link::switch(
                         "Duck",
                         ducking,

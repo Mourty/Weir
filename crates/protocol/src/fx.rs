@@ -645,13 +645,13 @@ impl Ducking {
     }
 }
 
-/// A bus's safety limiter: the last thing before the output, it turns the
-/// mix down just enough that it never goes over the ceiling.
+/// A safety limiter: after the fader, it turns a bus's mix or a strip down
+/// just enough that it never goes over the ceiling.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Limiter {
-    /// Whether the limiter works on the bus. New virtual buses start with
-    /// it on.
+    /// Whether the limiter works. New virtual buses start with it on; other
+    /// buses and strips start with it off.
     pub enabled: bool,
     /// The level the output never goes over, from -60 to 12 dB; default -1.
     /// 0 dB and below is what protects against clipping.

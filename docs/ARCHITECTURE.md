@@ -157,8 +157,8 @@ only the real-time thread touches.
 
 1. Every bus output, and every output to external effects, is cleared.
 2. Each strip runs its chain: **noise suppression**, **gate**,
-   **equalizer**, **compressor**, then its **fader**, mute and pan. Its
-   meter reads here. It is then added into each bus it is routed to,
+   **equalizer**, **compressor**, then its **fader**, mute and pan, and its
+   **limiter** when it is on. Its meter reads here. It is then added into each bus it is routed to,
    through that bus's matrix, at its level in that bus's mix, ducked in the
    mixes its ducking covers, with its subwoofer and upmix feeds.
 3. Each bus folds to **mono** if asked, runs its **equalizer**, applies its
@@ -182,7 +182,11 @@ or bus, or after a strip's fader: there the sound is copied to the
 outputs to "to effects", and replaced by what came back through "from
 effects", taken from the return node's hand-off. After a strip's fader,
 the fader is applied before sending, and what comes back is mixed at
-unity, ducking and send levels still applying.
+unity, ducking and send levels still applying. A strip's limiter works the
+same way: while it is on (or fading out after being switched off), the
+fader is applied in the chain, after any external effects there, the
+limiter runs on the result, and the strip goes into the mixes at unity, so
+its ceiling holds in every one of them.
 
 **Recording** taps a strip after its fader, as its meter reads it, and a
 bus as it plays. Each recorded strip or bus has a `RecordTap`, a ring of
@@ -221,7 +225,7 @@ part only); and speakers a strip has no channel for can be filled by
 | Gate | A peak detector with attack, hold and release, which closes 4 dB below its threshold so a level hovering around it does not make it flutter. |
 | Compressor | A feed-forward compressor with a 6 dB soft knee, and a lift that can be worked out from the threshold and ratio. Its curve is in the protocol crate, for the window's graph. |
 | Ducking | Each strip's level after its fader, gated by its gate, is compared with a threshold; the strips it ducks are turned down in the mixes their ducking names. |
-| Limiter | Looks 1.5 ms ahead, with the channels of a bus linked so the image does not shift. |
+| Limiter | Looks 1.5 ms ahead, with the channels of a strip or bus linked so the image does not shift. |
 | Delay | A line per channel, long enough for 500 ms at the highest rate Weir asks for. It is allocated zeroed, so the system only hands out the pages a rate actually uses, and a change of delay crossfades from the old time to the new one. |
 | External effects | Not an effect itself: the sound goes out and comes back, crossfading over 10 ms between what comes back, the sound as it went out, and silence, as programs connect and go. |
 
@@ -280,19 +284,20 @@ that cannot be read is copied into `backups/` and the list starts afresh.
 
 **Scenes and setups** (`protocol/library.rs`) are two halves that do not
 overlap. A `Setup` is what is there: the strips and buses in order, with
-name, kind, layout, device, color and external effects, which belong here
-because switching them on makes devices other programs are wired to. A
-`Scene` is how it sounds: everything else of a strip and bus, a bus's
-delay included. `Scene::apply` describes the whole mix: each strip and bus
-it has a mix for, found by name only, takes it, and every other one gets
-the mix a new one of its kind would have, unrouted. `load_setup` builds
-the setup's mixer at that default (`Setup::mixer`) and applies a scene to
-it if asked, all as one whole-mixer change (`replace_mixer`). The library
-the daemon sends lists each scene's and setup's members, so a client can
-say beforehand what a scene would miss in a setup. Before 1.2.0 a setup
-was a whole mixer whose mix was mostly passed over; config version 4 parts
-those files once, at startup, into a setup and a scene (`split_setups`),
-and turns app rules' ids into names.
+name, kind, layout, device, color, CLIP light settings and external
+effects, which belong here because switching them on makes devices other
+programs are wired to. A `Scene` is how it sounds: everything else of a
+strip and bus, a bus's delay included. `Scene::apply` describes the
+whole mix: each strip and bus it has a mix for, found by name only,
+takes it, and every other one gets the mix a new one of its kind would
+have, unrouted. `load_setup` builds the setup's mixer at that default
+(`Setup::mixer`) and applies a scene to it if asked, all as one
+whole-mixer change (`replace_mixer`). The library the daemon sends lists
+each scene's and setup's members, so a client can say beforehand what a
+scene would miss in a setup. Before 1.2.0 a setup was a whole mixer
+whose mix was mostly passed over; config version 4 parts those files
+once, at startup, into a setup and a scene (`split_setups`), and turns
+app rules' ids into names.
 
 **The tray icon** is in the daemon, because the daemon is what keeps
 running when the window is closed. It talks to the rest through a channel,

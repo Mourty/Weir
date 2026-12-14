@@ -136,6 +136,11 @@ fn strip_patch(a: StripArgs, m: &MixerState) -> Result<StripPatch> {
         enabled: flag(a.denoise.as_deref())?,
         amount: a.denoise_amount.map(|p| p / 100.0),
     };
+    let limiter = LimiterPatch {
+        enabled: flag(a.limiter.as_deref())?,
+        ceiling_db: a.limiter_ceiling,
+        release_ms: a.limiter_release,
+    };
     let insert = insert_patch(
         a.external_effects.as_deref(),
         a.external_effects_at.as_deref(),
@@ -153,16 +158,27 @@ fn strip_patch(a: StripArgs, m: &MixerState) -> Result<StripPatch> {
         layout: a.layout.as_deref().map(parse_layout).transpose()?,
         device: device_patch(a.device),
         color: a.color.as_deref().map(parse_color_arg).transpose()?,
+        clip_light: clip_light_patch(a.clip_light.as_deref(), a.clip_clear_after)?,
         sends: None,
         upmix: a.upmix.as_deref().map(parse_upmix).transpose()?,
         subwoofer: flag(a.subwoofer.as_deref())?,
         eq: eq_switch(a.eq.as_deref())?,
         compressor: some_unless_default(compressor),
+        limiter: some_unless_default(limiter),
         ducking: some_unless_default(ducking),
         gate: some_unless_default(gate),
         denoise: some_unless_default(denoise),
         insert: some_unless_default(insert),
     })
+}
+
+/// The change to a CLIP light that `--clip-light` and `--clip-clear-after`
+/// ask for, if any.
+fn clip_light_patch(on: Option<&str>, clear_after: Option<f32>) -> Result<Option<ClipLightPatch>> {
+    Ok(some_unless_default(ClipLightPatch {
+        enabled: flag(on)?,
+        clear_after_s: clear_after,
+    }))
 }
 
 pub fn bus(c: &mut Client, a: BusArgs, json: bool) -> Result<()> {
@@ -178,7 +194,7 @@ pub fn bus(c: &mut Client, a: BusArgs, json: bool) -> Result<()> {
     let limiter = LimiterPatch {
         enabled: flag(a.limiter.as_deref())?,
         ceiling_db: a.limiter_ceiling,
-        release_ms: None,
+        release_ms: a.limiter_release,
     };
     let downmix = DownmixPatch {
         method: a.downmix.as_deref().map(parse_downmix).transpose()?,
@@ -203,6 +219,7 @@ pub fn bus(c: &mut Client, a: BusArgs, json: bool) -> Result<()> {
         layout: a.layout.as_deref().map(parse_layout).transpose()?,
         device: device_patch(a.device),
         color: a.color.as_deref().map(parse_color_arg).transpose()?,
+        clip_light: clip_light_patch(a.clip_light.as_deref(), a.clip_clear_after)?,
         eq: eq_switch(a.eq.as_deref())?,
         limiter: some_unless_default(limiter),
         downmix: some_unless_default(downmix),

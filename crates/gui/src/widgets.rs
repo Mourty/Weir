@@ -278,18 +278,20 @@ pub fn meter(
     response.on_hover_text(format!("{text} dBFS"))
 }
 
-/// The safety limiter's ceiling: a handle in a narrow column left of a bus
-/// meter, pointing at the level the limiter holds the bus under. Drag it
-/// anywhere on the meter's scale, scroll for half-decibel steps, and
-/// double-click to put it back at -1 dB. While the limiter is turning the
-/// bus down, an amber bar hangs from the handle, as long as the reduction on
-/// the meter's scale. Give it the meter's height so the two share a scale.
+/// The safety limiter's ceiling: a handle in a narrow column left of a
+/// meter, pointing at the level the limiter holds the strip or bus (`what`)
+/// under. Drag it anywhere on the meter's scale, scroll for half-decibel
+/// steps, and double-click to put it back at -1 dB. While the limiter is
+/// turning it down, an amber bar hangs from the handle, as long as the
+/// reduction on the meter's scale. Give it the meter's height so the two
+/// share a scale.
 pub fn ceiling_handle(
     ui: &mut Ui,
     ceiling_db: &mut f32,
     enabled: bool,
     reduction_db: f32,
     height: f32,
+    what: &str,
 ) -> Response {
     let (rect, mut response) =
         ui.allocate_exact_size(vec2(theme::CEILING_W, height), Sense::click_and_drag());
@@ -354,10 +356,10 @@ pub fn ceiling_handle(
         ));
     }
     let state = if !enabled {
-        "Safety limiter off: nothing stops this bus going over 0 dB.".to_string()
+        format!("Safety limiter off: nothing stops this {what} going over 0 dB.")
     } else if reduction_db < -0.05 {
         format!(
-            "Safety limiter: ceiling {:+.1} dB, turning the bus down by {:.1} dB",
+            "Safety limiter: ceiling {:+.1} dB, turning the {what} down by {:.1} dB",
             ceiling_db, -reduction_db
         )
     } else {

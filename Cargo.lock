@@ -5108,6 +5108,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "weir-rnnoise"
+version = "1.4.2"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "weirctl"
 version = "1.4.2"
 dependencies = [

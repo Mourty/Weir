@@ -5,6 +5,7 @@ exclude = ["fuzz"]
 members = [
     "crates/protocol",
     "crates/engine",
+    "crates/rnnoise",
     "crates/record",
     "crates/daemon",
     "crates/cli",

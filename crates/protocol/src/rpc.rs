@@ -488,6 +488,9 @@ pub struct DenoisePatch {
     /// See [`Denoise::amount`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amount: Option<f32>,
+    /// See [`Denoise::suppressor`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suppressor: Option<Suppressor>,
 }
 
 impl DenoisePatch {
@@ -495,6 +498,7 @@ impl DenoisePatch {
     pub fn apply(&self, denoise: &mut Denoise) {
         switch(&mut denoise.enabled, self.enabled);
         set(&mut denoise.amount, self.amount);
+        set(&mut denoise.suppressor, self.suppressor);
         denoise.normalize();
     }
 }
@@ -505,6 +509,7 @@ impl From<Denoise> for DenoisePatch {
         Self {
             enabled: Some(Flag::Set(denoise.enabled)),
             amount: Some(denoise.amount),
+            suppressor: Some(denoise.suppressor),
         }
     }
 }

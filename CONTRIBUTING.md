@@ -298,6 +298,22 @@ an Arch Linux package for x86_64 in an Arch container, from
 here builds or tests it that way. The **Checks** workflow runs clippy and
 the tests on ARM too.
 
+C code built into Weir, such as RNNoise in `crates/rnnoise`, has parts
+only ARM compiles. To try them on an x86 computer before pushing, build
+for ARM and run the tests in qemu (on Ubuntu: `apt install
+gcc-aarch64-linux-gnu qemu-user`, then `rustup target add
+aarch64-unknown-linux-gnu`):
+
+```sh
+export CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc
+export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
+export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER="qemu-aarch64 -L /usr/aarch64-linux-gnu"
+cargo test -p weir-rnnoise --target aarch64-unknown-linux-gnu
+```
+
+The crates that use PipeWire need ARM's PipeWire libraries too, so leave
+those to the ARM jobs.
+
 [COPR](https://copr.fedorainfracloud.org/coprs/mourt/Weir/), Fedora's
 build service, also builds the RPM for every current Fedora release and
 keeps it in a repository that Fedora and Nobara users can subscribe to.

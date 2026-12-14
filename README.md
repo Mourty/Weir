@@ -27,11 +27,11 @@ lets the rest flow on.*
 * **A separate mix for every output.** A strip can be louder in your
   headphones than on your stream, and the faders can switch to show any
   bus's mix.
-* **Effects for voices**: noise suppression, a noise gate, a compressor,
-  and a 16-band equalizer with a live analyzer behind its curve. **Ducking**
-  turns the music down while you talk, a **safety limiter** keeps every
-  output from distorting, and a **delay** lines up an output that lags,
-  such as a Bluetooth speaker.
+* **Effects for voices**: noise suppression (RNNoise or WebRTC's), a noise
+  gate, a compressor, and a 16-band equalizer with a live analyzer behind
+  its curve. **Ducking** turns the music down while you talk, a **safety
+  limiter** keeps every output from distorting, and a **delay** lines up
+  an output that lags, such as a Bluetooth speaker.
 * **External effects.** For anything else, send a strip or bus through
   another program, such as Carla with your own plugins, and back.
 * **Surround**, up to 7.1, with the standard ways of fitting surround onto
@@ -275,7 +275,10 @@ still released under the MIT license, so programs of your own can use them
 under any license.
 
 Its noise suppression
-comes from [nnnoiseless](https://github.com/jneem/nnnoiseless), a Rust port
-of RNNoise, under the BSD 3-clause license. Recordings in MP3 are made
+comes from [RNNoise](https://gitlab.xiph.org/xiph/rnnoise), built into Weir
+from its source, from [nnnoiseless](https://github.com/jneem/nnnoiseless),
+a Rust port of RNNoise's first version, and from
+[sonora](https://github.com/dignifiedquire/sonora), a Rust port of WebRTC's
+audio processing, all under the BSD 3-clause license. Recordings in MP3 are made
 with [LAME](https://lame.sourceforge.io), built into Weir under the GNU
 LGPL, whose license is installed beside Weir's as `LAME-COPYING.txt`.

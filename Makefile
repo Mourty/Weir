@@ -125,6 +125,8 @@ install: build
 	install -Dm644 LICENSE-MIT $(DESTDIR)$(LICENSEDIR)/LICENSE-MIT
 	install -Dm644 packaging/licenses/nnnoiseless-BSD-3-Clause.txt \
 		$(DESTDIR)$(LICENSEDIR)/nnnoiseless-BSD-3-Clause.txt
+	install -Dm644 crates/rnnoise/rnnoise-0.2/COPYING \
+		$(DESTDIR)$(LICENSEDIR)/RNNoise-BSD-3-Clause.txt
 	install -Dm644 packaging/licenses/THIRD-PARTY-LICENSES.txt \
 		$(DESTDIR)$(LICENSEDIR)/THIRD-PARTY-LICENSES.txt
 	install -Dm644 packaging/licenses/LAME-COPYING.txt \

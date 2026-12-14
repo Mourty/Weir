@@ -542,6 +542,7 @@ Effects change the same way, each with only the fields you give:
 
 ```sh
 weirctl raw set_strip '{"id": "Mic", "denoise": {"enabled": true}}'
+weirctl raw set_strip '{"id": "Mic", "denoise": {"suppressor": "webrtc", "amount": 0.8}}'
 weirctl raw set_strip '{"id": "Mic", "gate": {"enabled": true, "threshold_db": -40}}'
 weirctl raw set_strip '{"id": "Mic", "compressor": {"enabled": true, "threshold_db": -20, "ratio": 3}}'
 weirctl raw set_strip '{"id": "Mic", "eq": {"enabled": true, "bands": [{"kind": "high_pass", "freq_hz": 80, "q": 0.707}]}}'
@@ -2573,15 +2574,30 @@ channels.
 
 ### Denoise
 
-Noise suppression for speech, with RNNoise. It takes out steady background
-noise such as fans and hum, and is trained on voices, so it does not suit
-music. It delays its strip by 20 ms, and only works when PipeWire runs at
-48000 Hz; at other rates the sound passes through unchanged.
+Noise suppression for speech. It takes out steady background noise such
+as fans and hum, and is made for voices, so it does not suit music. It
+only works when PipeWire runs at 48000 Hz; at other rates the sound passes
+through unchanged.
 
 | Field | Default | |
 |---|---|---|
 | `enabled` | `false` | |
 | `amount` | `1` | How much of the cleaned sound to use, 0 to 1. Lower mixes some of the original back in, which sounds more natural and leaves more noise. |
+| `suppressor` | see below | Which suppressor does the work: `rnnoise_2024`, `rnnoise_2017` or `webrtc`. |
+
+The suppressors:
+
+| `suppressor` | Delays the strip by | |
+|---|---|---|
+| `rnnoise_2024` | 30 ms | RNNoise 0.2, Xiph's neural network from 2024: keeps a voice the clearest and removes the most. |
+| `rnnoise_2017` | 20 ms | RNNoise's first network, from 2017, which every strip had before there was a choice. |
+| `webrtc` | 20 ms | WebRTC's suppressor, as in browsers' voice calls: gentle and light, good on steady noise, weaker on clicks and keyboards. |
+
+A new strip gets `rnnoise_2024`. A `denoise` object without `suppressor`,
+and a strip or scene without `denoise` at all, mean `rnnoise_2017`: that is
+how Weir 1.4 and earlier wrote them, and their strips keep the suppressor
+they had. So Weir leaves `denoise` out of a strip only when it is off, at
+full amount, with `rnnoise_2017`.
 
 ### Gate
 

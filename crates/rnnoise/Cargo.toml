@@ -1,0 +1,16 @@
+[package]
+name = "weir-rnnoise"
+description = "RNNoise 0.2, Xiph's speech noise suppressor, built from its C source for Weir"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# Weir's own code here is under Weir's license; RNNoise itself, in
+# rnnoise-0.2/, is under the BSD 3-clause license in rnnoise-0.2/COPYING.
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+links = "rnnoise"
+build = "build.rs"
+
+[build-dependencies]
+cc = "1.2"

@@ -284,7 +284,7 @@ impl App {
                 self.actions.push(switch(StripPatch {
                     denoise: Some(DenoisePatch {
                         enabled: Some(Flag::from(!s.denoise.enabled)),
-                        amount: None,
+                        ..Default::default()
                     }),
                     ..Default::default()
                 }));

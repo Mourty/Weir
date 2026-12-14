@@ -488,7 +488,7 @@ impl StripFx<'_> {
             scratch,
         );
         if let (Some(bank), true) = (self.denoise_bank, denoise_busy) {
-            bank.run(bufs, n, denoise_wanted, self.denoise.amount, ramp);
+            bank.run(bufs, n, denoise_wanted, self.denoise, ramp);
         }
 
         self.insert_at(

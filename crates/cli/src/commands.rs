@@ -135,6 +135,11 @@ fn strip_patch(a: StripArgs, m: &MixerState) -> Result<StripPatch> {
     let denoise = DenoisePatch {
         enabled: flag(a.denoise.as_deref())?,
         amount: a.denoise_amount.map(|p| p / 100.0),
+        suppressor: a
+            .denoise_with
+            .as_deref()
+            .map(parse_suppressor)
+            .transpose()?,
     };
     let limiter = LimiterPatch {
         enabled: flag(a.limiter.as_deref())?,

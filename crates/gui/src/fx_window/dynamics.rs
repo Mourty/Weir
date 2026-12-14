@@ -24,7 +24,12 @@ impl FxWindow {
         } else if rate != 0 && rate != Denoise::SAMPLE_RATE {
             format!("not running at {rate} Hz")
         } else {
-            format!("{:.0}% · adds 20 ms", d.amount * 100.0)
+            format!(
+                "{:.0}% · {} · adds {} ms",
+                d.amount * 100.0,
+                d.suppressor.label(),
+                d.suppressor.delay_frames() * 10
+            )
         };
         match section_header(
             ui,
@@ -39,6 +44,21 @@ impl FxWindow {
             HeaderClick::None => {}
         }
         if *open {
+            for suppressor in Suppressor::ALL {
+                let (short, long) = suppressor_words(suppressor);
+                ui.horizontal(|ui| {
+                    if ui
+                        .radio(d.suppressor == suppressor, suppressor.label())
+                        .on_hover_text(long)
+                        .clicked()
+                    {
+                        d.suppressor = suppressor;
+                    }
+                    ui.label(RichText::new(short).weak().size(11.0))
+                        .on_hover_text(long);
+                });
+            }
+            ui.add_space(2.0);
             let mut pct = d.amount * 100.0;
             ui.add_enabled_ui(d.enabled, |ui| {
                 if ui
@@ -70,7 +90,7 @@ impl FxWindow {
             note(
                 ui,
                 "Removes steady background noise such as fans, hum and hiss from speech. \
-                 It is trained on voices, so it will mangle music. Adds 20 ms of delay.",
+                 It is made for voices, so it will mangle music.",
             );
         }
         if d != before {
@@ -554,6 +574,23 @@ fn fmt_ratio(r: f32) -> String {
         format!("{r:.0}")
     } else {
         format!("{r:.1}")
+    }
+}
+
+/// A noise suppressor in a few words, and in a few more for its tooltip.
+fn suppressor_words(suppressor: Suppressor) -> (&'static str, &'static str) {
+    match suppressor {
+        Suppressor::Rnnoise2024 => (
+            "strongest · adds 30 ms",
+            "RNNoise 0.2, Xiph's network from 2024: keeps a voice the clearest and removes \
+             the most noise.",
+        ),
+        Suppressor::Rnnoise2017 => ("adds 20 ms", "RNNoise's first network, from 2017."),
+        Suppressor::Webrtc => (
+            "lightest · adds 20 ms",
+            "The suppressor in browsers' voice calls: gentle, and light on the processor. \
+             Good on steady noise such as fans and hiss; clicks and keyboards come through.",
+        ),
     }
 }
 

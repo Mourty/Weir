@@ -729,7 +729,10 @@ pub struct Strip {
     #[serde(default, skip_serializing_if = "ClipLight::is_default")]
     pub clip_light: ClipLight,
     /// Speech noise suppression, applied first.
-    #[serde(default, skip_serializing_if = "Denoise::is_default")]
+    #[serde(
+        default = "Denoise::unwritten",
+        skip_serializing_if = "Denoise::is_unwritten"
+    )]
     pub denoise: Denoise,
     /// Noise gate, applied after noise suppression.
     #[serde(default, skip_serializing_if = "Gate::is_default")]
@@ -1754,6 +1757,41 @@ pub fn linear_to_db(lin: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn strips_saved_before_the_choice_keep_rnnoise_2017() {
+        use super::*;
+        use crate::fx::{Denoise, Suppressor};
+        // Older Weir wrote noise suppression only when it was not at its
+        // default, and never named a suppressor.
+        let silent: Strip = serde_json::from_value(serde_json::json!({
+            "id": 1, "name": "Mic", "kind": "hardware", "layout": "mono",
+        }))
+        .unwrap();
+        assert_eq!(silent.denoise, Denoise::UNWRITTEN);
+        assert_eq!(silent.denoise.suppressor, Suppressor::Rnnoise2017);
+        let on: Strip = serde_json::from_value(serde_json::json!({
+            "id": 1, "name": "Mic", "kind": "hardware", "layout": "mono",
+            "denoise": { "enabled": true, "amount": 0.8 },
+        }))
+        .unwrap();
+        assert_eq!(on.denoise.suppressor, Suppressor::Rnnoise2017);
+        assert!(on.denoise.enabled);
+        // And saved again, they read back the same.
+        for s in [silent, on] {
+            let back: Strip = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
+            assert_eq!(back, s);
+        }
+
+        // A new strip gets the newest suppressor, and says so when saved,
+        // even with noise suppression off.
+        let new = Strip::new(2, "Voice", StripKind::Virtual, ChannelLayout::Mono);
+        assert_eq!(new.denoise.suppressor, Suppressor::Rnnoise2024);
+        let json = serde_json::to_value(&new).unwrap();
+        assert_eq!(json["denoise"]["suppressor"], "rnnoise_2024");
+        let back: Strip = serde_json::from_value(json).unwrap();
+        assert_eq!(back, new);
+    }
+
     #[test]
     fn repeated_ids_and_names_are_made_unique() {
         use super::*;

@@ -320,7 +320,11 @@ pub fn strip(s: &Strip, st: &FullState) {
         println!("    {}", external_effects_devices(&s.name));
     }
     if s.denoise.enabled {
-        println!("  noise suppression: {:.0}%", s.denoise.amount * 100.0);
+        println!(
+            "  noise suppression: {:.0}%, {}",
+            s.denoise.amount * 100.0,
+            s.denoise.suppressor.label()
+        );
         if st.engine.sample_rate != 0 && st.engine.sample_rate != Denoise::SAMPLE_RATE {
             println!(
                 "  note: noise suppression only works at 48000 Hz; the engine runs at {} Hz",

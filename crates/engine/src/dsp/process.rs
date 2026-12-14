@@ -917,33 +917,121 @@ mod tests {
         assert!(i.iter().zip(o).all(|(a, b)| (a - b).abs() < 1e-6));
     }
 
-    #[test]
-    fn denoise_output_lines_up_with_its_input() {
-        // With the amount at zero the suppressor outputs its delayed copy of
-        // the original, which must be exactly the input 20 ms (960 samples)
-        // late. If it were not, mixing the two would comb filter.
+    /// Something like a voice: harmonics of a pitch that wanders, with
+    /// syllables, so no two stretches of it are alike. `phase` and `seed`
+    /// carry it on from one buffer to the next.
+    fn voice(buf: &mut [f32], start: usize, phase: &mut f32, seed: &mut u32) {
+        for (k, v) in buf.iter_mut().enumerate() {
+            let t = (start + k) as f32 / 48_000.0;
+            *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let f0 = 140.0 + 30.0 * (t * 2.3).sin() + 15.0 * (t * 7.1).sin();
+            *phase += f0 / 48_000.0;
+            let p = std::f32::consts::TAU * *phase;
+            let tone: f32 = (1..10).map(|h| (p * h as f32).sin() / h as f32).sum();
+            // Syllables four a second, and a breath between phrases: real
+            // speech stops, which is how suppressors tell it from noise.
+            let syllable = (t * 4.0 * std::f32::consts::TAU).sin().max(0.0);
+            let phrase = if t % 2.0 < 1.6 { 1.0 } else { 0.0 };
+            let breath = ((*seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5) * 0.01;
+            *v = 0.15 * tone * syllable * phrase + breath;
+        }
+    }
+
+    /// Run `blocks` of 480 samples of [`voice`] through a strip with
+    /// `denoise`, giving back what went in and what came out.
+    fn through_denoise(denoise: Denoise, blocks: usize) -> (Vec<f32>, Vec<f32>) {
         let mut st = mic_only();
-        st.strips[0].denoise = Denoise {
-            enabled: true,
-            amount: 0.0,
-        };
+        st.strips[0].denoise = denoise;
         let params = build_rt_params(&st, SoloMode::Exclusive, &NoPorts, None);
-        let mut rig = Rig::new(&st, 256);
-        let mut seed = 3;
-        let mut input = Vec::new();
-        let mut output = Vec::new();
-        for _ in 0..40 {
-            noise(&mut rig.inputs[0][0], &mut seed, 0.3);
+        let mut rig = Rig::new(&st, 480);
+        let (mut phase, mut seed) = (0.0, 3);
+        let (mut input, mut output) = (Vec::new(), Vec::new());
+        for block in 0..blocks {
+            voice(&mut rig.inputs[0][0], block * 480, &mut phase, &mut seed);
             input.extend_from_slice(&rig.inputs[0][0]);
-            rig.run(&params, 256);
+            rig.run(&params, 480);
             output.extend_from_slice(&rig.outputs[0][0]);
         }
-        for k in 4000..output.len() {
+        (input, output)
+    }
+
+    #[test]
+    fn denoise_output_lines_up_with_its_input() {
+        for suppressor in Suppressor::ALL {
+            let late = suppressor.delay_frames() * 480;
+            // With the amount at zero the suppressor outputs its delayed copy
+            // of the original, which must be exactly the input that late.
+            let (input, output) = through_denoise(
+                Denoise {
+                    enabled: true,
+                    amount: 0.0,
+                    suppressor,
+                },
+                60,
+            );
+            for k in 4000..output.len() {
+                assert!(
+                    (output[k] - input[k - late]).abs() < 1e-5,
+                    "{suppressor:?}, sample {k}: {} vs {}",
+                    output[k],
+                    input[k - late]
+                );
+            }
+            // And what the suppressor makes of a voice comes just as late,
+            // or mixing the two would comb filter.
+            let (input, output) = through_denoise(
+                Denoise {
+                    enabled: true,
+                    amount: 1.0,
+                    suppressor,
+                },
+                300,
+            );
+            let from = 200 * 480;
+            let correlation = |lag: usize| -> f64 {
+                (from..output.len())
+                    .map(|k| input[k - lag] as f64 * output[k] as f64)
+                    .sum()
+            };
+            let best = (0..2000)
+                .max_by(|&a, &b| correlation(a).total_cmp(&correlation(b)))
+                .unwrap();
+            // A few samples' leeway: RNNoise high-passes its input, which
+            // shifts a voice's phase a little.
             assert!(
-                (output[k] - input[k - 960]).abs() < 1e-5,
+                best.abs_diff(late) <= 4,
+                "{suppressor:?}: {best}, not {late}"
+            );
+        }
+    }
+
+    #[test]
+    fn rnnoise_2017_sounds_as_before() {
+        // Strips made before there was a choice keep RNNoise 2017, and must
+        // sound exactly as they did: its output, two frames late.
+        let (input, output) = through_denoise(
+            Denoise {
+                enabled: true,
+                amount: 1.0,
+                suppressor: Suppressor::Rnnoise2017,
+            },
+            100,
+        );
+        let mut alone = DenoiseState::new();
+        let mut expected = Vec::new();
+        let mut frame_out = [0.0f32; 480];
+        for frame in input.as_chunks::<480>().0 {
+            let scaled: Vec<f32> = frame.iter().map(|v| v * 32768.0).collect();
+            alone.process_frame(&mut frame_out, &scaled);
+            expected.extend(frame_out.iter().map(|v| v / 32768.0));
+        }
+        // The fade in takes the first 10 ms.
+        for k in 1440..output.len() {
+            assert!(
+                (output[k] - expected[k - 480]).abs() < 1e-6,
                 "sample {k}: {} vs {}",
                 output[k],
-                input[k - 960]
+                expected[k - 480]
             );
         }
     }
@@ -953,30 +1041,168 @@ mod tests {
         // Room and fan noise is loudest in the low end, which a low passed
         // noise imitates. (Flat white noise is a poor test: RNNoise leaves
         // much of it alone, as it does the hiss of an "s".)
+        for (suppressor, at_least_db) in [
+            (Suppressor::Rnnoise2024, 25.0),
+            (Suppressor::Rnnoise2017, 25.0),
+            (Suppressor::Webrtc, 12.0),
+        ] {
+            let mut st = mic_only();
+            st.strips[0].denoise = Denoise {
+                enabled: true,
+                amount: 1.0,
+                suppressor,
+            };
+            let params = build_rt_params(&st, SoloMode::Exclusive, &NoPorts, None);
+            let mut rig = Rig::new(&st, 480);
+            let mut seed = 11;
+            let mut lp = 0.0f32;
+            let (mut e_in, mut e_out) = (0.0f64, 0.0f64);
+            for block in 0..300 {
+                noise(&mut rig.inputs[0][0], &mut seed, 0.2);
+                for v in rig.inputs[0][0].iter_mut() {
+                    lp = 0.95 * lp + 0.05 * *v;
+                    *v = lp;
+                }
+                rig.run(&params, 480);
+                if block >= 100 {
+                    e_in += rig.inputs[0][0].iter().map(|v| (v * v) as f64).sum::<f64>();
+                    e_out += rig.outputs[0][0]
+                        .iter()
+                        .map(|v| (v * v) as f64)
+                        .sum::<f64>();
+                }
+            }
+            let reduction_db = 10.0 * (e_out / e_in).log10();
+            eprintln!("{suppressor:?}: {reduction_db:.1} dB");
+            assert!(
+                reduction_db < -at_least_db,
+                "{suppressor:?}: only {reduction_db:.1} dB"
+            );
+        }
+    }
+
+    #[test]
+    fn denoise_keeps_a_voice() {
+        // The point of all three: the voice comes through at about its own
+        // level.
+        for suppressor in Suppressor::ALL {
+            let (input, output) = through_denoise(
+                Denoise {
+                    enabled: true,
+                    amount: 1.0,
+                    suppressor,
+                },
+                300,
+            );
+            let late = suppressor.delay_frames() * 480;
+            let from = 100 * 480;
+            let energy = |v: &[f32]| v.iter().map(|x| (x * x) as f64).sum::<f64>();
+            let kept = energy(&output[from..]) / energy(&input[from - late..input.len() - late]);
+            let kept_db = 10.0 * kept.log10();
+            eprintln!("{suppressor:?}: voice at {kept_db:.1} dB");
+            assert!(kept_db > -3.0, "{suppressor:?}: voice at {kept_db:.1} dB");
+        }
+    }
+
+    #[test]
+    fn changing_suppressor_fades_without_a_click() {
         let mut st = mic_only();
         st.strips[0].denoise.enabled = true;
-        let params = build_rt_params(&st, SoloMode::Exclusive, &NoPorts, None);
-        let mut rig = Rig::new(&st, 480);
-        let mut seed = 11;
-        let mut lp = 0.0f32;
-        let (mut e_in, mut e_out) = (0.0f64, 0.0f64);
-        for block in 0..300 {
-            noise(&mut rig.inputs[0][0], &mut seed, 0.2);
-            for v in rig.inputs[0][0].iter_mut() {
-                lp = 0.95 * lp + 0.05 * *v;
-                *v = lp;
+        let mut params = build_rt_params(&st, SoloMode::Exclusive, &NoPorts, None);
+        let mut rig = Rig::new(&st, 256);
+        let (mut phase, mut seed) = (0.0, 9);
+        let mut output = Vec::new();
+        let mut changes = Vec::new();
+        let order = [
+            Suppressor::Rnnoise2017,
+            Suppressor::Webrtc,
+            Suppressor::Rnnoise2024,
+            Suppressor::Webrtc,
+            Suppressor::Rnnoise2017,
+            Suppressor::Rnnoise2024,
+        ];
+        for block in 0..600 {
+            if block % 100 == 50 {
+                st.strips[0].denoise.suppressor = order[block / 100];
+                params = build_rt_params(&st, SoloMode::Exclusive, &NoPorts, Some(&params));
+                changes.push(output.len());
             }
+            voice(&mut rig.inputs[0][0], block * 256, &mut phase, &mut seed);
             rig.run(&params, 480);
-            if block >= 100 {
-                e_in += rig.inputs[0][0].iter().map(|v| (v * v) as f64).sum::<f64>();
-                e_out += rig.outputs[0][0]
-                    .iter()
-                    .map(|v| (v * v) as f64)
-                    .sum::<f64>();
-            }
+            output.extend_from_slice(&rig.outputs[0][0]);
         }
-        let reduction_db = 10.0 * (e_out / e_in).log10();
-        assert!(reduction_db < -25.0, "only {reduction_db:.1} dB");
+        let steps: Vec<f32> = output.windows(2).map(|w| (w[1] - w[0]).abs()).collect();
+        let near_a_change = |k: usize| changes.iter().any(|&c| k >= c && k < c + 2000);
+        let elsewhere = steps
+            .iter()
+            .enumerate()
+            .skip(10_000)
+            .filter(|(k, _)| !near_a_change(*k))
+            .fold(0.0f32, |m, (_, s)| m.max(*s));
+        let at_changes = steps
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| near_a_change(*k))
+            .fold(0.0f32, |m, (_, s)| m.max(*s));
+        assert!(
+            at_changes < elsewhere * 1.5,
+            "click: {at_changes} at a change, {elsewhere} elsewhere"
+        );
+        assert!(output.iter().all(|v| v.is_finite()));
+    }
+
+    /// Counts the allocations a thread makes while it asks to, for checking
+    /// that the real-time code makes none.
+    struct Counting;
+
+    thread_local! {
+        static COUNTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        static ALLOCATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    unsafe impl std::alloc::GlobalAlloc for Counting {
+        unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+            if COUNTING.try_with(|c| c.get()).unwrap_or(false) {
+                let _ = ALLOCATIONS.try_with(|a| a.set(a.get() + 1));
+            }
+            std::alloc::System.alloc(layout)
+        }
+
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
+            std::alloc::System.dealloc(ptr, layout)
+        }
+    }
+
+    #[global_allocator]
+    static ALLOCATOR: Counting = Counting;
+
+    #[test]
+    fn denoise_allocates_nothing_on_the_real_time_thread() {
+        let mut st = mic_only();
+        st.strips[0].denoise.enabled = true;
+        let mut params = build_rt_params(&st, SoloMode::Exclusive, &NoPorts, None);
+        let mut rig = Rig::new(&st, 256);
+        let (mut phase, mut seed) = (0.0, 5);
+        // The first cycle warms RNNoise 2017's FFT up, which allocates
+        // once, on purpose; see `warm_up_denoise`.
+        rig.run(&params, 480);
+        let mut allocations = 0;
+        for block in 0..400 {
+            if block % 50 == 25 {
+                // A new snapshot is made away from the real-time thread.
+                let d = &mut st.strips[0].denoise;
+                d.suppressor = Suppressor::ALL[(block / 50) % 3];
+                d.enabled = block % 150 != 25;
+                params = build_rt_params(&st, SoloMode::Exclusive, &NoPorts, Some(&params));
+            }
+            voice(&mut rig.inputs[0][0], block * 256, &mut phase, &mut seed);
+            COUNTING.with(|c| c.set(true));
+            ALLOCATIONS.with(|a| a.set(0));
+            rig.run(&params, 480);
+            COUNTING.with(|c| c.set(false));
+            allocations += ALLOCATIONS.with(|a| a.get());
+        }
+        assert_eq!(allocations, 0);
     }
 
     #[test]

@@ -59,7 +59,10 @@ pub struct StripMix {
     #[serde(default)]
     pub subwoofer: bool,
     /// See [`Strip::denoise`].
-    #[serde(default, skip_serializing_if = "Denoise::is_default")]
+    #[serde(
+        default = "Denoise::unwritten",
+        skip_serializing_if = "Denoise::is_unwritten"
+    )]
     pub denoise: Denoise,
     /// See [`Strip::gate`].
     #[serde(default, skip_serializing_if = "Gate::is_default")]

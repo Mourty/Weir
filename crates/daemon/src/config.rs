@@ -1048,6 +1048,55 @@ mod version_tests {
     }
 
     #[test]
+    fn strips_from_before_the_suppressor_choice_keep_rnnoise_2017() {
+        use weir_protocol::{ChannelLayout, Strip, StripKind, Suppressor};
+        // A config as Weir 1.4 wrote it: one strip with noise suppression
+        // on, one with it at its default and so not written at all.
+        let dir = std::env::temp_dir().join(format!("weir-ns-{}", std::process::id()));
+        let path = write(
+            &dir,
+            "version = 4\n\
+             [[mixer.strips]]\nid = 1\nname = \"Mic\"\nkind = \"hardware\"\n\
+             [mixer.strips.denoise]\nenabled = true\namount = 0.8\n\n\
+             [[mixer.strips]]\nid = 2\nname = \"Music\"\nkind = \"virtual\"\n",
+        );
+        let (cfg, _) = load(&path).unwrap().unwrap();
+        let used: Vec<Suppressor> = cfg
+            .mixer
+            .strips
+            .iter()
+            .map(|s| s.denoise.suppressor)
+            .collect();
+        assert_eq!(used, [Suppressor::Rnnoise2017, Suppressor::Rnnoise2017]);
+        // Saved and read again, they still have it, and a strip added now
+        // gets the newest.
+        let mut cfg = cfg;
+        cfg.mixer.strips.push(Strip::new(
+            3,
+            "Voice",
+            StripKind::Virtual,
+            ChannelLayout::Mono,
+        ));
+        save(&path, &cfg).unwrap();
+        let (again, _) = load(&path).unwrap().unwrap();
+        let used: Vec<Suppressor> = again
+            .mixer
+            .strips
+            .iter()
+            .map(|s| s.denoise.suppressor)
+            .collect();
+        assert_eq!(
+            used,
+            [
+                Suppressor::Rnnoise2017,
+                Suppressor::Rnnoise2017,
+                Suppressor::Rnnoise2024
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn starting_at_login_is_left_to_systemd() {
         let dir = std::env::temp_dir().join(format!("weir-login-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

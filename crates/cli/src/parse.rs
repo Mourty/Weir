@@ -5,7 +5,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use weir_protocol::{
     format_color, parse_color, BusId, BusKind, ChannelLayout, DeviceInfo, DeviceKind,
     DownmixMethod, EachPress, Flag, HotkeyPopup, HotkeyStep, InsertFallback, InsertPoint,
-    MixerState, OnRelease, Startup, StripId, StripKind, TrayIcon, Upmix, COLOR_PRESETS,
+    MixerState, OnRelease, Startup, StripId, StripKind, Suppressor, TrayIcon, Upmix, COLOR_PRESETS,
 };
 
 /// on or off, and the usual ways of saying them.
@@ -75,6 +75,16 @@ pub fn parse_upmix(s: &str) -> Result<Upmix> {
         "passive" | "passive-surround" | "psd" => Ok(Upmix::PassiveSurround),
         _ => bail!("expected off, center, all or passive, got '{s}'"),
     }
+}
+
+/// A noise suppressor: rnnoise-2024, rnnoise-2017 or webrtc.
+pub fn parse_suppressor(s: &str) -> Result<Suppressor> {
+    Ok(match s.to_ascii_lowercase().replace('_', "-").as_str() {
+        "rnnoise-2024" | "rnnoise-0.2" | "2024" => Suppressor::Rnnoise2024,
+        "rnnoise-2017" | "rnnoise-0.1" | "2017" => Suppressor::Rnnoise2017,
+        "webrtc" => Suppressor::Webrtc,
+        _ => bail!("expected rnnoise-2024, rnnoise-2017 or webrtc, got '{s}'"),
+    })
 }
 
 /// How a bus plays channels it has no speaker for.

@@ -419,9 +419,9 @@ impl Gate {
     }
 }
 
-/// Speech noise suppression (RNNoise): removes steady background noise such
-/// as fans, hiss and keyboard clatter from a voice. It is trained on speech,
-/// so it also mangles music; use it on microphones.
+/// Speech noise suppression: removes steady background noise such as fans,
+/// hiss and keyboard clatter from a voice. The suppressors are made for
+/// speech, so they also mangle music; use them on microphones.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Denoise {
@@ -431,6 +431,11 @@ pub struct Denoise {
     /// the original back in, which sounds more natural at the cost of
     /// leaving some noise.
     pub amount: f32,
+    /// Which suppressor does the work. New strips get `rnnoise_2024`. Left
+    /// out, it means `rnnoise_2017`: settings saved before there was a
+    /// choice had only that one, and they keep it.
+    #[serde(default = "Suppressor::before_the_choice")]
+    pub suppressor: Suppressor,
 }
 
 impl Default for Denoise {
@@ -438,6 +443,7 @@ impl Default for Denoise {
         Self {
             enabled: false,
             amount: 1.0,
+            suppressor: Suppressor::default(),
         }
     }
 }
@@ -446,6 +452,27 @@ impl Denoise {
     /// Noise suppression only works at this sample rate. At any other rate
     /// the engine leaves the audio untouched.
     pub const SAMPLE_RATE: u32 = 48_000;
+
+    /// What a strip or scene saved without noise suppression settings
+    /// means: off, at full amount, with the suppressor every strip had
+    /// before there was a choice. Strips and scenes leave these settings
+    /// out when they are exactly this, as they did before.
+    pub const UNWRITTEN: Self = Self {
+        enabled: false,
+        amount: 1.0,
+        suppressor: Suppressor::Rnnoise2017,
+    };
+
+    /// [`Denoise::UNWRITTEN`], for serde.
+    pub fn unwritten() -> Self {
+        Self::UNWRITTEN
+    }
+
+    /// Whether these settings are [`Denoise::UNWRITTEN`], so need not be
+    /// written.
+    pub fn is_unwritten(&self) -> bool {
+        *self == Self::UNWRITTEN
+    }
 
     /// Whether every setting is at its default.
     pub fn is_default(&self) -> bool {
@@ -457,6 +484,66 @@ impl Denoise {
         let before = *self;
         self.amount = finite_or(self.amount, 1.0).clamp(0.0, 1.0);
         *self != before
+    }
+}
+
+/// The noise suppressors a strip can use. All three work on 10 ms frames
+/// at 48 kHz.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, schemars::JsonSchema,
+)]
+pub enum Suppressor {
+    /// RNNoise 0.2, Xiph's network from 2024: the strongest of the three
+    /// at keeping a voice clear of noise, and the default for new strips.
+    /// It needs the most processor time, and delays its strip by 30 ms.
+    #[default]
+    #[serde(rename = "rnnoise_2024")]
+    Rnnoise2024,
+    /// RNNoise's first network, from 2017, which every strip used before
+    /// there was a choice. Delays its strip by 20 ms.
+    #[serde(rename = "rnnoise_2017")]
+    Rnnoise2017,
+    /// WebRTC's noise suppressor, the one in browsers' voice calls: light
+    /// on the processor and gentle, good on steady noise such as fans and
+    /// hiss, weaker on clicks and keyboards. Delays its strip by 20 ms.
+    #[serde(rename = "webrtc")]
+    Webrtc,
+}
+
+impl Suppressor {
+    /// Every suppressor, newest RNNoise first.
+    pub const ALL: [Self; 3] = [Self::Rnnoise2024, Self::Rnnoise2017, Self::Webrtc];
+
+    /// The suppressor of settings saved before there was a choice.
+    pub fn before_the_choice() -> Self {
+        Self::Rnnoise2017
+    }
+
+    /// Its name in the protocol and in `weirctl`.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Rnnoise2024 => "rnnoise_2024",
+            Self::Rnnoise2017 => "rnnoise_2017",
+            Self::Webrtc => "webrtc",
+        }
+    }
+
+    /// Its name for people.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Rnnoise2024 => "RNNoise 2024",
+            Self::Rnnoise2017 => "RNNoise 2017",
+            Self::Webrtc => "WebRTC",
+        }
+    }
+
+    /// How much later the strip's sound comes out with it on, in 10 ms
+    /// frames.
+    pub const fn delay_frames(self) -> usize {
+        match self {
+            Self::Rnnoise2024 => 3,
+            Self::Rnnoise2017 | Self::Webrtc => 2,
+        }
     }
 }
 

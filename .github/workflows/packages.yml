@@ -48,9 +48,16 @@ jobs:
     outputs:
       version: ${{ steps.read.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: read
         name: Compare Cargo.toml, the RPM spec, AppStream and the tag
+        # Through the environment rather than written into the script, so
+        # nothing in a tag's name can run as a command.
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -62,8 +69,8 @@ jobs:
             fail "packaging/weir.spec has no %changelog entry for $version."
           grep -q "<release version=\"$version\"" packaging/io.github.mourty.weir.metainfo.xml ||
             fail "packaging/io.github.mourty.weir.metainfo.xml has no <release> for $version."
-          if [ "${{ github.event_name }}" = release ]; then
-            tag="${{ github.event.release.tag_name }}"
+          if [ "$EVENT" = release ]; then
+            tag="$TAG"
             [ "$tag" = "v$version" ] ||
               fail "The release's tag is $tag, but Cargo.toml says $version, so it should be v$version."
           fi
@@ -112,7 +119,9 @@ jobs:
           dnf install -y --setopt=install_weak_deps=False \
             git-core make rpm-build cargo rust clang cmake pipewire-devel \
             pkgconf-pkg-config desktop-file-utils libappstream-glib
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The RPM is copied out of its architecture folder: upload-artifact
       # keeps any folders after a wildcard, and the release job needs the
       # packages side by side.
@@ -125,7 +134,7 @@ jobs:
           cp rpmbuild/RPMS/*/weir-*.rpm dist/
           echo "file=$(cd dist && ls weir-*.rpm)" >> "$GITHUB_OUTPUT"
       # Each download is named after the file in it, as on a release page.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.build.outputs.file }}
           path: dist/${{ steps.build.outputs.file }}
@@ -150,7 +159,9 @@ jobs:
     # ones too.
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install the build tools
         run: |
           sudo apt-get update
@@ -177,7 +188,7 @@ jobs:
           root=target/deb/root
           desktop-file-validate $root/usr/share/applications/weir.desktop
           appstreamcli validate --no-net $root/usr/share/metainfo/io.github.mourty.weir.metainfo.xml
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.build.outputs.file }}
           path: target/deb/${{ steps.build.outputs.file }}
@@ -212,7 +223,9 @@ jobs:
       APPIMAGETOOL_VERSION: "1.9.1"
       RUNTIME_VERSION: "20251108"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install the build tools
         run: |
           sudo apt-get update
@@ -267,13 +280,13 @@ jobs:
           env -u APPIMAGE_EXTRACT_AND_RUN "./$image" --appimage-updateinformation | tee update-info
           grep -q "^gh-releases-zsync|Mourty|Weir|latest|Weir-\*-${{ matrix.arch }}.AppImage.zsync$" update-info
       # Apart, so each download holds the one file its name says.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.check.outputs.image }}
           path: target/appimage/${{ steps.check.outputs.image }}
           if-no-files-found: error
           retention-days: 14
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.check.outputs.image }}.zsync
           path: target/appimage/${{ steps.check.outputs.image }}.zsync
@@ -290,7 +303,9 @@ jobs:
       # requests build their own code, packed with `git archive`.
       - name: Install the build tools
         run: pacman -Syu --noconfirm --needed base-devel git openssh pacman-contrib namcap
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: prep
         name: Prepare the PKGBUILD
         env:
@@ -334,14 +349,14 @@ jobs:
           echo "file=$(ls weir-[0-9]*.pkg.tar.zst)" >> "$GITHUB_OUTPUT"
       # The package, for the release page. The pattern leaves out the
       # weir-debug package that makepkg's debug option may add.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.check.outputs.file }}
           path: /home/builder/weir/${{ steps.check.outputs.file }}
           if-no-files-found: error
           retention-days: 14
       # The recipe, for the AUR.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aur-recipe
           path: |
@@ -359,7 +374,7 @@ jobs:
     needs: arch
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: aur-recipe
           path: recipe
@@ -406,7 +421,7 @@ jobs:
     steps:
       # Every download is named after its file, so this takes them by
       # type, leaving out the AUR recipe, which is not for the release page.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: "*.{rpm,deb,AppImage,zsync,zst}"
           merge-multiple: true
@@ -431,7 +446,7 @@ jobs:
       # check. Attestations need a public repository (or GitHub Enterprise).
       - name: Sign a record of how the packages were built
         if: github.event_name == 'release'
-        uses: actions/attest@v4
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
             dist/*.rpm
@@ -442,6 +457,7 @@ jobs:
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          REPO: ${{ github.repository }}
         run: |
-          gh release upload "${{ github.event.release.tag_name }}" dist/* \
-            --repo "${{ github.repository }}" --clobber
+          gh release upload "$TAG" dist/* --repo "$REPO" --clobber

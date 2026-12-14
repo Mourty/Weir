@@ -32,7 +32,7 @@ license, so they can be copied into them.
   * [Strips](#strips): `set_strip`, `add_strip`, `remove_strip`, `move_strip`
   * [Buses](#buses): `set_bus`, `add_bus`, `remove_bus`, `move_bus`
   * [Routing](#routing): `set_route`
-  * [Devices and applications](#devices-and-applications): `list_devices`, `list_apps`, `move_app`, `set_app_volume`, `set_app_rules`, `list_seen_apps`, `forget_seen_app`, `clear_seen_apps`
+  * [Devices and applications](#devices-and-applications): `list_devices`, `list_apps`, `move_app`, `set_app_volume`, `set_default_output`, `set_default_input`, `set_system_volume`, `set_app_rules`, `list_seen_apps`, `forget_seen_app`, `clear_seen_apps`
   * [Equalizer presets and the analyzer](#equalizer-presets-and-the-analyzer): `list_eq_presets`, `apply_eq_preset`, `save_eq_preset`, `delete_eq_preset`, `watch_spectrum`
   * [Meter colors](#meter-colors): `list_meter_colors`, `save_meter_colors`, `delete_meter_colors`
   * [Scenes and setups](#scenes-and-setups): `save_scene`, `load_scene`, `list_scenes`, `delete_scene` and the same for setups
@@ -295,7 +295,7 @@ Returns `{"protocol_version", "daemon_version", "capabilities"}`:
   "capabilities": ["meters", "apps", "eq", "gate", "denoise", "compressor", "ducking",
                    "limiter", "bus_delay", "sends", "upmix", "downmix", "spectrum", "history",
                    "scenes", "setups", "app_rules", "seen_apps", "system_volumes",
-                   "external_effects", "hotkeys", "toggle", "deltas", "names",
+                   "system_defaults", "set_system_volume", "external_effects", "hotkeys", "toggle", "deltas", "names",
                    "batch", "describe", "diagnostics", "updates", "meter_colors",
                    "recorder"]
 }
@@ -373,7 +373,7 @@ stop when the connection closes.
 |---|---|
 | `state` | `state_changed`, `eq_presets_changed`, `meter_colors_changed`, `history_changed`, `app_rules_changed`, `library_changed` |
 | `meters` | `meters`, up to 30 times a second |
-| `devices` | `devices_changed`, `system_volumes_changed`, `inserts_changed` |
+| `devices` | `devices_changed`, `system_volumes_changed`, `system_defaults_changed`, `inserts_changed` |
 | `apps` | `apps_changed`, `seen_apps_changed` |
 | `engine` | `engine_changed` |
 | `settings` | `settings_changed`, `update_changed`, `safe_mode_changed` |
@@ -921,6 +921,85 @@ mixer.call("set_app_volume", app=firefox["id"], volume_delta_db=-3)
 ```js
 const firefox = weir.find(await mixer.call("list_apps"), "Firefox");
 await mixer.call("set_app_volume", { app: firefox.id, mute: "toggle" });
+```
+
+#### `set_default_output` and `set_default_input`
+
+Change the system's default output, where applications without a rule
+play, or its default microphone, what calls and recording applications
+listen to. These are the same two settings every desktop's sound settings
+change, so the desktop shows the change too, and the system remembers it:
+when Weir quits, sound goes to a real device, and when Weir is back, to
+the strip or bus again.
+
+`set_default_output` takes one of:
+
+| Parameter | Type | |
+|---|---|---|
+| `strip` | id or name | A virtual strip. |
+| `device` | string | A playback device, by its `name` from [`list_devices`](#list_devices), so applications play straight there, past Weir. |
+
+`set_default_input` takes one of:
+
+| Parameter | Type | |
+|---|---|---|
+| `bus` | id or name | A virtual bus. |
+| `device` | string | An input device, by its `name` from [`list_devices`](#list_devices), not a `.monitor`. |
+
+Returns `null`. The change shows in `system_defaults_changed` once the
+system has taken it. Applications already playing where the old default
+was usually move along; one that picked its own device, or was moved by
+hand before, stays where it is. Not undone by [`undo`](#undo-and-redo):
+the setting is the system's.
+
+```sh
+weirctl raw set_default_output '{"strip": "Music"}'
+weirctl raw set_default_input '{"bus": "Stream Mic"}'
+```
+
+```python
+mixer.call("set_default_output", strip="Music")
+print(mixer.call("get_state")["system_defaults"])
+```
+
+```js
+await mixer.call("set_default_input", { bus: "Stream Mic" });
+```
+
+#### `set_system_volume`
+
+Change the system volume of a virtual strip's or virtual bus's device: the
+one the desktop's volume control shows for it, and the one the volume keys
+change on the strip that is the default output. On a strip it turns
+everything playing in down before the fader; on a bus, what applications
+recording from it hear. Weir changes it only when asked.
+
+| Parameter | Type | |
+|---|---|---|
+| `strip` | id or name | A virtual strip. |
+| `bus` | id or name | Or a virtual bus. |
+| `percent` | number, *optional* | The volume as the system shows it, 0 to 100. |
+| `volume_db` | number, *optional* | Or the volume in dB; 0 is 100%. |
+| `percent_delta` | number, *optional* | Move it by this many percentage points. |
+| `mute` | switch, *optional* | Mute or unmute it. |
+
+At least one of the last four is needed, and not both `percent` and
+`volume_db`. The volume stays between 0 and 100%. Returns `null`; the
+new volume shows in the next `system_volumes_changed`. Not undone by
+[`undo`](#undo-and-redo).
+
+```sh
+weirctl raw set_system_volume '{"strip": "Music", "percent": 70}'
+weirctl raw set_system_volume '{"strip": "Music", "percent_delta": -10}'
+weirctl raw set_system_volume '{"bus": "Stream Mic", "mute": "toggle"}'
+```
+
+```python
+mixer.call("set_system_volume", strip="Music", percent=100, mute=False)
+```
+
+```js
+await mixer.call("set_system_volume", { strip: "Music", percent_delta: 5 });
 ```
 
 #### `set_app_rules`
@@ -2434,6 +2513,7 @@ replace its copy.
 | `meters` | `meters` | [Meters](#meters) | 30 times a second, or as often as `meter_rate_hz` says. |
 | `devices_changed` | `devices` | list of [DeviceInfo](#deviceinfo) | A device was plugged in or out. |
 | `system_volumes_changed` | `devices` | [SystemVolumes](#systemvolumes) | The system's volume on one of Weir's devices changed. |
+| `system_defaults_changed` | `devices` | [SystemDefaults](#systemdefaults) | The system's default output or microphone changed. |
 | `inserts_changed` | `devices` | list of [InsertStatus](#insertstatus) | A program started or stopped playing into a "from effects" device, or external effects were switched on or off. |
 | `apps_changed` | `apps` | list of [AppStream](#appstream) | An application started or stopped playing, moved, or its volume changed. |
 | `seen_apps_changed` | `apps` | list of [SeenApp](#seenapp) | An application played for the first time, started or stopped playing, or moved, or applications were forgotten. |
@@ -2485,6 +2565,7 @@ What [`get_state`](#get_state) returns.
 | `app_rules` | list of [AppRule](#apprule) | Where applications go when they start. |
 | `library` | [Library](#library) | The saved scenes and setups. |
 | `system_volumes` | [SystemVolumes](#systemvolumes) | The system's volume on Weir's devices. |
+| `system_defaults` | [SystemDefaults](#systemdefaults) | The system's default output and microphone. |
 | `inserts` | list of [InsertStatus](#insertstatus) | Whether each strip's and bus's external effects are connected, for those that have them on. Left out when none do. |
 | `hotkeys` | [HotkeysInfo](#hotkeysinfo) | The hotkeys, and how keys reach Weir. |
 | `update` | [UpdateStatus](#updatestatus) | Whether a newer Weir is out, as far as the daemon knows. |
@@ -2951,9 +3032,23 @@ the system's volume control (KDE's, pavucontrol) has set on each of Weir's
 virtual devices, by the strip or bus it belongs to. A SystemVolume is
 `{"volume_db": -9.3, "mute": false}`, for its loudest channel.
 
-Weir reports these and never changes them; they belong to the system.
-Volume controls show them on a cubic scale: percent is
-`cbrt(10^(volume_db / 20)) × 100`, so -9.3 dB shows as 70%.
+They belong to the system: the desktop and its volume keys change them,
+and Weir changes them only when asked, with
+[`set_system_volume`](#set_system_volume). Volume controls show them on a
+cubic scale: percent is `cbrt(10^(volume_db / 20)) × 100`, so -9.3 dB
+shows as 70%.
+
+### SystemDefaults
+
+```json
+{"output": {"device": "weir.input.2", "strip": 2}, "input": {"device": "weir.output.3", "bus": 3}}
+```
+
+The system's default output, where applications without a rule play, and
+its default microphone, what calls and recording applications listen to.
+Each is the device's `name`, with the virtual strip or bus it belongs to
+when it is one of Weir's. A device of something else has neither; one
+missing means the system has none, such as while PipeWire starts.
 
 ### Library
 

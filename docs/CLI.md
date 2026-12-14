@@ -24,6 +24,7 @@ weirctl scene load Streaming           # everything as saved for streaming
 * [Routing](#routing): `route`
 * [Adding, removing and moving](#adding-removing-and-moving)
 * [Applications](#applications): `move-app`, `app-volume`, `rules`, `rule`, `unrule`, `seen-apps`, `forget-app`
+* [The system's sound](#the-systems-sound): `defaults`, `default-output`, `default-input`, `system-volume`
 * [Equalizer presets](#equalizer-presets): `eq`
 * [Meter colors](#meter-colors): `meter-colors`
 * [Scenes and setups](#scenes-and-setups): `scene`, `setup`
@@ -270,6 +271,35 @@ Application ids come from PipeWire and change each time an application
 starts, so look them up with `weirctl apps` first. For an application that
 should always go to the same strip, a rule is simpler. The list of
 applications heard stays on this computer; exports leave it out.
+
+## The system's sound
+
+The system's default output and microphone, and the system volume of
+Weir's own devices: the same settings the desktop's sound settings show
+and change. They belong to the system, so `undo` leaves them alone.
+
+| Command | |
+|---|---|
+| `weirctl defaults` | Say where applications without a rule play, and what applications listen to. |
+| `weirctl default-output STRIP` | Make a virtual strip where applications without a rule play: the system's default output. |
+| `weirctl default-output --device NAME` | Or a playback device, by its name from `weirctl devices`, past Weir. |
+| `weirctl default-input BUS` | Make a virtual bus what calls and recording applications listen to: the system's default microphone. |
+| `weirctl default-input --device NAME` | Or an input device, past Weir. |
+| `weirctl system-volume --strip STRIP [--percent N] [--by N] [--mute on\|off\|toggle]` | Set the system volume of a virtual strip's device, as the desktop's volume control shows it: 0 to 100%. `--by` moves it by that many points. |
+| `weirctl system-volume --bus BUS ...` | The same for a virtual bus's device. |
+
+```sh
+weirctl defaults
+weirctl default-output Music
+weirctl default-input "Stream Mic"
+weirctl system-volume --strip Music --percent 70
+weirctl system-volume --strip Music --by -10
+weirctl system-volume --bus "Stream Mic" --mute toggle
+weirctl system-volume --strip Music --percent 100 --mute off
+```
+
+`weirctl state` ends with the same two lines as `weirctl defaults`, and
+names any of Weir's devices the system has turned down.
 
 ## Equalizer presets
 

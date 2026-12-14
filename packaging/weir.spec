@@ -29,7 +29,7 @@
 %global cargo_flags --release --locked
 
 Name:           weir
-Version:        1.4.2
+Version:        1.5.0
 Release:        %{?_release}%{!?_release:1}%{?dist}
 Summary:        Voicemeeter-style audio mixer for PipeWire
 
@@ -101,6 +101,20 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/io.github.mour
 %doc %{_datadir}/doc/%{name}/docs/
 
 %changelog
+* Mon Dec 14 2026 Mourty <Mourt2@proton.me> - 1.5.0-1
+- Strips can have a safety limiter too, as buses do: it holds one loud
+  source down, such as a game or a browser tab, without turning down
+  everything else on the bus. Suggested by ZEROX7.
+- Each strip and bus chooses how its CLIP light works: lit until
+  clicked, going out by itself after a few seconds, or switched off.
+- Noise suppression has a choice of three: RNNoise 0.2, the newest and
+  strongest, which new strips use; RNNoise's 2017 network, which
+  strips made before keep until another is picked; and WebRTC's, the
+  lightest on the processor.
+- The user guide explains how to send every application into one strip,
+  and how to show Weir's devices in Plasma's volume icon.
+- The libraries Weir is built from are up to date.
+
 * Mon Nov 16 2026 Mourty <Mourt2@proton.me> - 1.4.2-1
 - Weir is now free software under the GNU GPL, version 3 or later, so a
   changed Weir that is shared must come with its source. Weir 1.4.1 and

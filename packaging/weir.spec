@@ -118,6 +118,10 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/io.github.mour
 - Weir's own strips and buses show their system volume, the one the
   volume keys change on the strip everything else plays into, and can
   change it.
+- Removing an application's rule now sends it back to where everything
+  else plays. Before, the system kept putting it on the rule's old
+  strip. An application moved somewhere by hand has "Play where
+  everything else plays" in its menu for the same.
 - The user guide explains how to show Weir's devices in Plasma's volume
   icon.
 - The libraries Weir is built from are up to date.

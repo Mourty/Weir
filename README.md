@@ -27,11 +27,11 @@ lets the rest flow on.*
 * **A separate mix for every output.** A strip can be louder in your
   headphones than on your stream, and the faders can switch to show any
   bus's mix.
-* **Effects for voices**: noise suppression, a noise gate, a compressor,
-  and a 16-band equalizer with a live analyzer behind its curve. **Ducking**
-  turns the music down while you talk, a **safety limiter** keeps every
-  output from distorting, and a **delay** lines up an output that lags,
-  such as a Bluetooth speaker.
+* **Effects for voices**: noise suppression (RNNoise or WebRTC's), a noise
+  gate, a compressor, and a 16-band equalizer with a live analyzer behind
+  its curve. **Ducking** turns the music down while you talk, a **safety
+  limiter** keeps every output from distorting, and a **delay** lines up
+  an output that lags, such as a Bluetooth speaker.
 * **External effects.** For anything else, send a strip or bus through
   another program, such as Carla with your own plugins, and back.
 * **Surround**, up to 7.1, with the standard ways of fitting surround onto

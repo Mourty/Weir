@@ -291,14 +291,30 @@ where the effect can be switched off.
 ### Noise suppression
 
 Takes steady background noise out of a voice: fans, hum, hiss, a noisy
-room. It uses RNNoise, a small neural network trained on speech, so it
-keeps voices and removes most of everything else. That also means it
-mangles music, so keep it on microphones.
+room. It keeps voices and removes most of everything else. That also means
+it mangles music, so keep it on microphones.
+
+There are three suppressors to choose from in the section:
+
+* **RNNoise 2024** (RNNoise 0.2): a small neural network trained on
+  speech, the newest. It keeps a voice the clearest and removes the most.
+  New strips start with it. It delays the strip by 30 ms.
+* **RNNoise 2017**: the same kind of network, older, which every strip had
+  before there was a choice. Strips made then keep it, so an update does
+  not change how your microphone sounds; pick another whenever you like.
+  It delays the strip by 20 ms.
+* **WebRTC**: the suppressor in browsers' voice calls. It is gentle and the
+  lightest on the processor, good on steady noise such as fans and hiss,
+  but lets clicks and keyboards through. It delays the strip by 20 ms.
+
+Try each while you talk with some noise around you, and keep the one that
+sounds best with your microphone and room. Switching fades from one to the
+other, so it can be done live.
 
 **Amount** below 100% mixes some of the original back in, which can sound
-more natural. It delays the strip by 20 ms, and only works when PipeWire
-runs at 48 kHz, which is the usual rate; the window tells you if it is not
-(see [Preferences](#preferences) to hold PipeWire there).
+more natural. Noise suppression only works when PipeWire runs at 48 kHz,
+which is the usual rate; the window tells you if it is not (see
+[Preferences](#preferences) to hold PipeWire there).
 
 ### The noise gate
 

@@ -92,6 +92,9 @@ pub struct Palette {
     pub rec: Color32,
     pub rec_fill: Color32,
     pub rec_text: Color32,
+    /// The system volume of Weir's own devices: neither a fader's green
+    /// nor an application slider's, as it is the system's.
+    pub system: Color32,
 }
 
 /// The dark palette, and the default.
@@ -141,6 +144,7 @@ pub const DARK: Palette = Palette {
     rec: Color32::from_rgb(235, 75, 65),
     rec_fill: Color32::from_rgb(58, 29, 31),
     rec_text: Color32::from_rgb(255, 217, 214),
+    system: Color32::from_rgb(140, 152, 175),
 };
 
 /// The light palette, for desktops set to light.
@@ -190,6 +194,7 @@ pub const LIGHT: Palette = Palette {
     rec: Color32::from_rgb(218, 56, 46),
     rec_fill: Color32::from_rgb(252, 228, 226),
     rec_text: Color32::from_rgb(150, 30, 24),
+    system: Color32::from_rgb(86, 100, 128),
 };
 
 static PALETTE: RwLock<Palette> = RwLock::new(DARK);

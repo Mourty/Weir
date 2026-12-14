@@ -175,6 +175,9 @@ impl App {
         match self.prefs_page {
             PrefsPage::General => {
                 card(ui, "Starting Weir", |ui| self.startup_prefs(ui, state));
+                card(ui, "The system's sound", |ui| {
+                    self.system_sound_prefs(ui, state)
+                });
                 if state.settings.tray {
                     card(ui, "Tray icon", |ui| self.tray_prefs(ui, state));
                 }

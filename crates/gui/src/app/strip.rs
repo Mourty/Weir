@@ -3,9 +3,7 @@
 //! the meter and fader with the routing buttons beside them, the level
 //! readout, the effect switches, and mute, solo and its menu.
 
-use super::controls::{
-    drag_caption, own_color, paint_color_band, system_volume_note, system_volume_text, NAME_SIZE,
-};
+use super::controls::{drag_caption, own_color, paint_color_band, NAME_SIZE};
 use super::mixer::Metrics;
 use super::{bus_label, App, Key};
 use crate::fx_window::FxTarget;
@@ -90,9 +88,10 @@ impl App {
         });
     }
 
-    /// A virtual strip's source band: a note if the system has its device
-    /// turned down, then the applications playing into it, clipped to what
-    /// is left.
+    /// A virtual strip's source band: the System pill when it is the strip
+    /// everything else plays into or the system has its device turned
+    /// down, then the applications playing into it, clipped to what is
+    /// left.
     fn strip_apps_band(
         &mut self,
         ui: &mut Ui,
@@ -101,19 +100,8 @@ impl App {
         inner_w: f32,
         mut list_h: f32,
     ) {
-        if let Some(v) = state
-            .system_volumes
-            .strips
-            .get(&s.id)
-            .filter(|v| v.is_reducing())
-        {
-            let explain = format!(
-                "The system's volume control has \"{}\" at {}, so everything playing \
-                 into it is turned down before it reaches this fader.",
-                device_description(&s.name),
-                system_volume_text(v)
-            );
-            let r = system_volume_note(ui, v, &explain);
+        let target = StripOrBus::Strip(s.id);
+        if let Some(r) = self.system_pill(ui, state, target, &s.name, inner_w) {
             list_h -= r.rect.height() + ui.spacing().item_spacing.y;
         }
         let list_h = list_h.max(12.0);
@@ -432,6 +420,9 @@ impl App {
             self.hotkey_items(ui, state, Simple::new(target, state).with(Action::Mute));
         });
         ui.menu_button("CLIP light", |ui| self.clip_menu(ui, target, &s.clip_light));
+        if s.kind == StripKind::Virtual {
+            self.system_default_item(ui, state, target);
+        }
         ui.separator();
         self.limiter_menu(ui, target, &s.limiter);
         ui.separator();

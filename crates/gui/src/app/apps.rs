@@ -156,6 +156,8 @@ impl App {
             } else {
                 changed |= rule_table(ui, state, rules);
             }
+            ui.separator();
+            self.everything_else_row(ui, state);
         });
         ui.add_space(4.0);
         changed |= self.rule_by_name(ui, state, rules);
@@ -185,6 +187,36 @@ impl App {
             changed |= self.seen_list(ui, state, rules);
         }
         changed
+    }
+
+    /// The rules' last line: where applications without a rule play, the
+    /// system's default output, lined up with the rules' strips.
+    fn everything_else_row(&mut self, ui: &mut Ui, state: &FullState) {
+        const GAP: f32 = 10.0;
+        const REMOVE_W: f32 = 22.0;
+        let room = (ui.available_width() - REMOVE_W - 2.0 * GAP).max(240.0);
+        let app_w = (room / 2.0).floor();
+        let strip_w = room - app_w;
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = GAP;
+            ui.allocate_ui_with_layout(
+                egui::vec2(app_w, 0.0),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.set_width(app_w);
+                    ui.label(RichText::new("Everything else").strong());
+                    ui.label(
+                        RichText::new(
+                            "Applications without a rule play here. Your volume keys and \
+                             the system's volume control turn this strip up and down.",
+                        )
+                        .size(12.0)
+                        .color(theme::p().text_dim),
+                    );
+                },
+            );
+            self.default_output_picker(ui, state, strip_w);
+        });
     }
 
     /// A field and a button to make a rule for an application by its

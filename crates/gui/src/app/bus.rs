@@ -4,12 +4,10 @@
 //! limiter's ceiling handle beside its meter and fader, the level readout,
 //! its equalizer switch, and mute, mono and its menu.
 
-use super::controls::{
-    caption, drag_caption, own_color, paint_color_band, system_volume_note, system_volume_text,
-    NAME_SIZE,
-};
+use super::controls::{caption, drag_caption, own_color, paint_color_band, NAME_SIZE};
 use super::mixer::Metrics;
 use super::strip::db_field;
+use super::system_sound::is_system_default;
 use super::{bus_label, App, Key};
 use crate::fx_window::FxTarget;
 use crate::hotkeys::simple::{Action, Fx, Simple};
@@ -90,7 +88,7 @@ impl App {
                         let target = StripOrBus::Bus(b.id);
                         self.device_picker(ui, state, target, b.device.as_deref());
                     }
-                    BusKind::Virtual => virtual_bus_note(ui, state, b),
+                    BusKind::Virtual => self.virtual_bus_note(ui, state, b, inner_w),
                 }
                 let showing = self.mix_view == Some(b.id);
                 if widgets::toggle(
@@ -282,6 +280,9 @@ impl App {
             ui.close();
         }
         ui.menu_button("CLIP light", |ui| self.clip_menu(ui, target, &b.clip_light));
+        if b.kind == BusKind::Virtual {
+            self.system_default_item(ui, state, target);
+        }
         ui.separator();
         self.limiter_menu(ui, target, &b.limiter);
         ui.separator();
@@ -445,30 +446,35 @@ impl App {
     }
 }
 
-/// What a virtual bus has in place of a device: a note that applications
-/// can record from it, and whether the system has it turned down.
-fn virtual_bus_note(ui: &mut Ui, state: &FullState, b: &Bus) {
-    ui.label(
-        RichText::new("virtual microphone")
-            .size(10.0)
-            .color(theme::p().text_dim),
-    )
-    .on_hover_text(format!(
-        "Applications can capture from \"{}\" as if it were a microphone.",
-        device_description(&b.name)
-    ));
-    if let Some(v) = state
-        .system_volumes
-        .buses
-        .get(&b.id)
-        .filter(|v| v.is_reducing())
-    {
-        let explain = format!(
-            "The system's volume control has \"{}\" at {}, so whatever records it \
-             hears it that much quieter than this bus's meter shows.",
-            device_description(&b.name),
-            system_volume_text(v)
-        );
-        system_volume_note(ui, v, &explain);
+impl App {
+    /// What a virtual bus has in place of a device: a note that
+    /// applications can record from it, or that they do when it is the
+    /// system's microphone, then the System pill when the system has it
+    /// turned down.
+    fn virtual_bus_note(&mut self, ui: &mut Ui, state: &FullState, b: &Bus, inner_w: f32) {
+        let target = StripOrBus::Bus(b.id);
+        let (text, color, what) = if is_system_default(state, target) {
+            (
+                "applications listen here",
+                theme::p().accent,
+                format!(
+                    "Calls and recording applications listen to \"{}\" unless one is \
+                     picked in their own settings.",
+                    device_description(&b.name)
+                ),
+            )
+        } else {
+            (
+                "virtual microphone",
+                theme::p().text_dim,
+                format!(
+                    "Applications can capture from \"{}\" as if it were a microphone.",
+                    device_description(&b.name)
+                ),
+            )
+        };
+        ui.label(RichText::new(text).size(10.0).color(color))
+            .on_hover_text(what);
+        self.system_pill(ui, state, target, &b.name, inner_w);
     }
 }

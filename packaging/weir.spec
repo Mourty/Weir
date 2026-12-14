@@ -85,6 +85,7 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/io.github.mour
 %license %{_datadir}/licenses/weir/LICENSE
 %license %{_datadir}/licenses/weir/LICENSE-MIT
 %license %{_datadir}/licenses/weir/nnnoiseless-BSD-3-Clause.txt
+%license %{_datadir}/licenses/weir/RNNoise-BSD-3-Clause.txt
 %license %{_datadir}/licenses/weir/THIRD-PARTY-LICENSES.txt
 %license %{_datadir}/licenses/weir/LAME-COPYING.txt
 %{_bindir}/weir

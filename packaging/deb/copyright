@@ -9,7 +9,9 @@ Comment: Weir 1.4.1 and earlier were released under the MIT license, and
  the work others contributed under it stays available under it; its notice
  is in /usr/share/licenses/weir/LICENSE-MIT. The licenses of the libraries
  built into Weir are in /usr/share/licenses/weir/THIRD-PARTY-LICENSES.txt,
- and LAME's in /usr/share/licenses/weir/LAME-COPYING.txt.
+ LAME's in /usr/share/licenses/weir/LAME-COPYING.txt, and the noise
+ suppressors' in /usr/share/licenses/weir/nnnoiseless-BSD-3-Clause.txt and
+ /usr/share/licenses/weir/RNNoise-BSD-3-Clause.txt.
 
 License: GPL-3+
  This program is free software: you can redistribute it and/or modify

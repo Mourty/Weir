@@ -275,7 +275,10 @@ still released under the MIT license, so programs of your own can use them
 under any license.
 
 Its noise suppression
-comes from [nnnoiseless](https://github.com/jneem/nnnoiseless), a Rust port
-of RNNoise, under the BSD 3-clause license. Recordings in MP3 are made
+comes from [RNNoise](https://gitlab.xiph.org/xiph/rnnoise), built into Weir
+from its source, from [nnnoiseless](https://github.com/jneem/nnnoiseless),
+a Rust port of RNNoise's first version, and from
+[sonora](https://github.com/dignifiedquire/sonora), a Rust port of WebRTC's
+audio processing, all under the BSD 3-clause license. Recordings in MP3 are made
 with [LAME](https://lame.sourceforge.io), built into Weir under the GNU
 LGPL, whose license is installed beside Weir's as `LAME-COPYING.txt`.

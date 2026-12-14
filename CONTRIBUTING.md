@@ -72,6 +72,19 @@ versions as `Cargo.lock`. zbus's major versions are left out until the
 window's other users of it (accesskit, ksni) move, so the window does
 not carry two.
 
+The workflows name each GitHub Action by the full commit it runs, with
+its version in a comment after it
+(`actions/checkout@3d3c42e… # v7.0.1`), not by a version tag. A tag can
+be moved to other code by whoever controls the action's repository, or
+by someone who broke into it, and every workflow naming that tag would
+run it the next time; a commit cannot change. Dependabot updates both
+the commit and the comment. A new action, or a version changed by hand,
+takes the commit of a release at least a week old, read from the
+action's own repository (`git ls-remote --tags https://github.com/OWNER/REPO`;
+an annotated tag's commit is on the line ending in `^{}`), never from a
+fork. Checkouts set `persist-credentials: false`: nothing in them pushes
+to GitHub, so the token has no reason to stay in `.git/config`.
+
 Updating by hand (`cargo update`) takes whatever is newest, even a
 release from today: hold anything less than a week old back to an
 older release with `cargo update -p NAME@NEW --precise OLD`, as

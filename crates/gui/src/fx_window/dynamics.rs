@@ -568,13 +568,9 @@ fn suppressor_words(suppressor: Suppressor) -> (&'static str, &'static str) {
         Suppressor::Rnnoise2024 => (
             "strongest · adds 30 ms",
             "RNNoise 0.2, Xiph's network from 2024: keeps a voice the clearest and removes \
-             the most noise. New strips start with it.",
+             the most noise.",
         ),
-        Suppressor::Rnnoise2017 => (
-            "adds 20 ms",
-            "RNNoise's first network, from 2017, the one Weir always had. Strips made \
-             before there was a choice keep it, so they sound as they did.",
-        ),
+        Suppressor::Rnnoise2017 => ("adds 20 ms", "RNNoise's first network, from 2017."),
         Suppressor::Webrtc => (
             "lightest · adds 20 ms",
             "The suppressor in browsers' voice calls: gentle, and light on the processor. \

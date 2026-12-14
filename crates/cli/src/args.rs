@@ -108,8 +108,19 @@ pub enum Cmd {
     MoveStrip { strip: String, position: usize },
     /// Move a bus to another place, counting from 1 on the left.
     MoveBus { bus: String, position: usize },
-    /// Move an application stream (see `apps`) to a virtual strip.
-    MoveApp { app: u32, strip: String },
+    /// Move an application stream (see `apps`) to a virtual strip, or let
+    /// it play where applications without a rule play.
+    MoveApp {
+        /// The application's id from `apps`.
+        app: u32,
+        /// The virtual strip, by name or id.
+        #[arg(required_unless_present = "default_output")]
+        strip: Option<String>,
+        /// Let it play on the system's default output, and have the system
+        /// forget where it was moved before.
+        #[arg(long, conflicts_with = "strip")]
+        default_output: bool,
+    },
     /// Set an application stream's own volume (see `apps`).
     AppVolume {
         /// The application's id from `apps`.

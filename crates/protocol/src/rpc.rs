@@ -981,13 +981,39 @@ pub struct MoveParams {
     pub index: usize,
 }
 
-/// Parameters of `move_app`.
+/// Parameters of `move_app`. Give `strip` or `default_output`, not both.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct MoveAppParams {
     /// PipeWire node id of the application stream.
     pub app: u32,
     /// The virtual strip to move it to, by id or name.
-    pub strip: StripId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip: Option<StripId>,
+    /// `true`: let it play where applications without a rule play, the
+    /// system's default output. The system also stops remembering where
+    /// the application was moved before, so it starts there next time.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub default_output: bool,
+}
+
+impl MoveAppParams {
+    /// Move `app` onto `strip`.
+    pub fn to_strip(app: u32, strip: StripId) -> Self {
+        Self {
+            app,
+            strip: Some(strip),
+            default_output: false,
+        }
+    }
+
+    /// Let `app` play on the system's default output.
+    pub fn to_default_output(app: u32) -> Self {
+        Self {
+            app,
+            strip: None,
+            default_output: true,
+        }
+    }
 }
 
 /// Change an application stream's own volume. Absent fields are unchanged,

@@ -15,6 +15,8 @@ use pipewire::metadata::{Metadata, MetadataListener};
 use pipewire::node::Node;
 use pipewire::registry::GlobalObject;
 use pipewire::spa::utils::dict::DictRef;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
 use tracing::{debug, error, info, warn};
 use weir_protocol::{
     db_to_linear, linear_to_db, BusKind, DefaultDevice, StripId, StripKind, StripOrBus,
@@ -30,6 +32,51 @@ const DEFAULT_INPUT_KEY: &str = "default.audio.source";
 /// and comes back to that device whenever it is there.
 const CHOSEN_OUTPUT_KEY: &str = "default.configured.audio.sink";
 const CHOSEN_INPUT_KEY: &str = "default.configured.audio.source";
+
+/// How long after letting go of a stream a target set for it by someone
+/// else is taken as the session manager putting it back.
+const LET_GO_WATCH: Duration = Duration::from_secs(5);
+
+/// Application streams just let go of (their target set to "-1").
+///
+/// A stream that has just appeared may be let go of before the session
+/// manager has put it where it remembers: it then sets its own target
+/// (`target.node` in WirePlumber 0.4, `target.object` in 0.5) and saves
+/// that place again, and in 0.5 also moves the stream there. So when a
+/// target for such a stream shows up within [`LET_GO_WATCH`], that same key
+/// is set to "-1", which leaves "-1" as the last word, both for where it
+/// plays and for what is saved. The same key, because PipeWire says
+/// nothing about a value set to what it already is, and the session
+/// manager only saves what it hears about.
+#[derive(Debug, Default)]
+pub(super) struct LettingGo {
+    since: HashMap<u32, Instant>,
+    /// Let go of these again, from the command loop: the stream and the
+    /// key the session manager set.
+    again: Vec<(u32, &'static str)>,
+}
+
+impl LettingGo {
+    /// Take in one change of the metadata; true when a stream needs letting
+    /// go of again.
+    fn take(&mut self, subject: u32, key: Option<&str>, value: Option<&str>) -> bool {
+        let now = Instant::now();
+        self.since
+            .retain(|_, t| now.duration_since(*t) < LET_GO_WATCH);
+        let key = match key {
+            Some("target.object") => "target.object",
+            Some("target.node") => "target.node",
+            _ => return false,
+        };
+        let placed = value.is_some_and(|v| v != "-1");
+        // Once only: a person moving it right afterwards wins.
+        if placed && self.since.remove(&subject).is_some() {
+            self.again.push((subject, key));
+            return true;
+        }
+        false
+    }
+}
 
 /// The default output and microphone, by `node.name`, as the metadata says.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -137,12 +184,16 @@ impl Runner {
     }
 
     /// Follow the default output and microphone in the `default` metadata.
+    /// Also watches streams just let go of; see [`LettingGo`].
     pub(super) fn follow_defaults(&self, meta: &Metadata) -> MetadataListener {
         let defaults = self.defaults.clone();
+        let letting_go = self.letting_go.clone();
         let tx = self.self_tx.clone();
         meta.add_listener_local()
             .property(move |subject, key, _type, value| {
-                if defaults.borrow_mut().take(subject, key, value) {
+                let changed = defaults.borrow_mut().take(subject, key, value);
+                let again = letting_go.borrow_mut().take(subject, key, value);
+                if changed || again {
                     // Tell the daemon from the command loop, outside this
                     // callback.
                     let _ = tx.send(EngineCommand::AppsDirty);
@@ -290,6 +341,21 @@ impl Runner {
         node.set_param(ParamType::Props, 0, pod);
     }
 
+    /// Let go again of streams the session manager put back right after
+    /// they were let go of.
+    pub(super) fn let_go_again(&mut self) {
+        let again = std::mem::take(&mut self.letting_go.borrow_mut().again);
+        let Some(meta) = self.metadata.as_ref() else {
+            return;
+        };
+        for (app, key) in again {
+            if self.graph.nodes.contains_key(&app) {
+                info!("the session manager put app {app} back ({key}); letting go of it again");
+                meta.set_property(app, key, None, Some("-1"));
+            }
+        }
+    }
+
     /// Point an application at one of our virtual inputs.
     ///
     /// The session manager reads `target.object` from the default metadata
@@ -299,7 +365,12 @@ impl Runner {
     /// system default output instead. So send the serial, and only fall back
     /// to the name when the serial is somehow missing. The value is a plain
     /// string, not JSON: a quoted one matches nothing.
-    pub(super) fn move_app(&mut self, app: u32, strip: StripId) {
+    ///
+    /// With no strip, the target becomes "-1": no chosen place, so the
+    /// stream follows the default output. WirePlumber (0.4 and 0.5) also
+    /// saves every target set here as where that application goes from
+    /// then on, and "-1" is how it forgets one.
+    pub(super) fn move_app(&mut self, app: u32, strip: Option<StripId>) {
         let Some(meta) = self.metadata.as_ref() else {
             warn!("cannot move app {app}: default metadata not available");
             return;
@@ -308,6 +379,17 @@ impl Runner {
             warn!("cannot move app {app}: unknown node");
             return;
         }
+        let Some(strip) = strip else {
+            info!("letting app {app} play on the default output (target.object -1)");
+            meta.set_property(app, "target.object", None, Some("-1"));
+            self.letting_go
+                .borrow_mut()
+                .since
+                .insert(app, Instant::now());
+            return;
+        };
+        // Moved somewhere on purpose: no longer watched for being put back.
+        self.letting_go.borrow_mut().since.remove(&app);
         let name = virtual_input_node_name(strip);
         let Some(node) = self.graph.node_by_name(&name) else {
             warn!("cannot move app {app}: {name} is not in the graph yet");
@@ -328,6 +410,24 @@ impl Runner {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stream_put_back_is_let_go_of_once_more() {
+        let mut l = LettingGo::default();
+        l.since.insert(52, Instant::now());
+        // Our own "-1", and other streams and keys, change nothing.
+        assert!(!l.take(52, Some("target.object"), Some("-1")));
+        assert!(!l.take(53, Some("target.node"), Some("41")));
+        assert!(!l.take(52, Some("media.title"), Some("x")));
+        // The session manager restoring its place: once.
+        assert!(l.take(52, Some("target.node"), Some("41")));
+        assert_eq!(l.again, [(52, "target.node")]);
+        assert!(!l.take(52, Some("target.object"), Some("77")));
+        // Too late counts as someone moving it.
+        l.since
+            .insert(60, Instant::now() - LET_GO_WATCH - Duration::from_millis(1));
+        assert!(!l.take(60, Some("target.object"), Some("77")));
+    }
 
     #[test]
     fn defaults_follow_the_metadata() {

@@ -551,6 +551,77 @@ fn app_rules_keep_their_strip_by_name() {
 }
 
 #[test]
+fn applications_whose_rule_goes_are_let_go_of() {
+    let mut r = Rig::new("let-go");
+    r.ok(
+        "set_app_rules",
+        json!({"rules": [{"app": "firefox", "strip": "Music"}, {"app": "Spotify", "strip": "Music"},
+                         {"app": "Discord"}]}),
+    );
+    let let_go = |r: &Rig| r.c.inner.locked().let_go.clone();
+    assert!(let_go(&r).is_empty());
+
+    // Taking a rule away, or changing it to leave the application alone,
+    // lets it go; a rule that never placed it does not.
+    r.ok("set_app_rules", json!({"rules": [{"app": "Spotify"}]}));
+    assert_eq!(let_go(&r), ["firefox", "Spotify"]);
+    // A rule placing it again takes it off the list.
+    r.ok(
+        "set_app_rules",
+        json!({"rules": [{"app": "SPOTIFY", "strip": "Music"}]}),
+    );
+    assert_eq!(let_go(&r), ["firefox"]);
+
+    // The next time it plays, by its name or its program's, it is let go
+    // of, with every stream of it playing then; others are left alone.
+    let app = |id: u32, name: &str, binary: &str| AppStream {
+        id,
+        name: name.into(),
+        binary: Some(binary.into()),
+        media_name: None,
+        target: Some("weir.input.2".into()),
+        strip: Some(2),
+        volume_db: None,
+        mute: false,
+    };
+    let moves = {
+        let mut inner = r.c.inner.locked();
+        inner.apps = vec![
+            app(40, "Firefox", "firefox-bin"),
+            app(41, "Web Content", "firefox"),
+            app(42, "VLC", "vlc"),
+        ];
+        rules::rule_moves(&mut inner)
+    };
+    let gone: Vec<u32> = moves
+        .iter()
+        .filter(|m| matches!(&m.to, rules::Place::LetGo(w) if w == "firefox"))
+        .map(|m| m.app)
+        .collect();
+    assert_eq!(gone, [40, 41]);
+    assert_eq!(moves.len(), 2);
+
+    // Kept on disk until then.
+    r.c.dirty.store(true, std::sync::atomic::Ordering::Release);
+    r.c.save_if_dirty();
+    let text = std::fs::read_to_string(r.dir.join("config.toml")).unwrap();
+    assert!(text.contains("let_go = [\"firefox\"]"), "{text}");
+
+    // Asking for it by hand needs a place, and only one.
+    assert_eq!(
+        r.code("move_app", json!({"app": 40})),
+        RpcError::INVALID_PARAMS
+    );
+    assert_eq!(
+        r.code(
+            "move_app",
+            json!({"app": 40, "strip": "Music", "default_output": true})
+        ),
+        RpcError::INVALID_PARAMS
+    );
+}
+
+#[test]
 fn applications_heard_are_kept_saved_and_forgotten() {
     let mut r = Rig::new("seen-apps");
     let mut rx = r.c.subscribe();

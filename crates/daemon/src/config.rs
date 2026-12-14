@@ -29,6 +29,12 @@ pub struct Config {
     /// Where applications go when they start playing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub app_rules: Vec<weir_protocol::AppRule>,
+    /// Applications whose rule was taken away while they were not playing:
+    /// the next time one plays, Weir lets it play on the default output, so
+    /// the system forgets the strip the rule kept moving it to. As a rule
+    /// names them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub let_go: Vec<String>,
     /// The scene and setup last loaded or saved.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub current_scene: Option<String>,
@@ -45,6 +51,7 @@ impl Default for Config {
             settings: Settings::default(),
             mixer: MixerState::default(),
             app_rules: Vec::new(),
+            let_go: Vec::new(),
             current_scene: None,
             current_setup: None,
             recorder: Default::default(),
@@ -837,6 +844,7 @@ mod tests {
                     strip: None,
                 },
             ],
+            let_go: vec!["Firefox".into()],
             current_scene: Some("Streaming".into()),
             current_setup: None,
             recorder: weir_protocol::RecorderSettings {
@@ -855,6 +863,7 @@ mod tests {
         let (back, report) = load(&path).unwrap().unwrap();
         assert_eq!(back.mixer, cfg.mixer);
         assert_eq!(back.app_rules, cfg.app_rules);
+        assert_eq!(back.let_go, cfg.let_go);
         assert_eq!(back.current_scene.as_deref(), Some("Streaming"));
         assert_eq!(back.current_setup, None);
         assert_eq!(back.recorder, cfg.recorder);

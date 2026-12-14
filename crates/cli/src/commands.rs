@@ -354,13 +354,16 @@ pub fn remove_bus(c: &mut Client, bus: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn move_app(c: &mut Client, app: u32, strip: &str) -> Result<()> {
+/// Move an application to `strip`, or with none to the default output.
+pub fn move_app(c: &mut Client, app: u32, strip: Option<&str>) -> Result<()> {
+    let Some(strip) = strip else {
+        c.call(&Request::MoveApp(MoveAppParams::to_default_output(app)))?;
+        println!("app {app} plays on the default output now");
+        return Ok(());
+    };
     let st = c.state()?;
     let strip_id = find_strip(&st.mixer, strip)?;
-    c.call(&Request::MoveApp(MoveAppParams {
-        app,
-        strip: strip_id,
-    }))?;
+    c.call(&Request::MoveApp(MoveAppParams::to_strip(app, strip_id)))?;
     println!("moved app {app} to strip '{strip}'");
     Ok(())
 }

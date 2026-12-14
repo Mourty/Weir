@@ -82,7 +82,11 @@ fn run() -> Result<()> {
         Cmd::ForgetApp { app, all } => commands::forget_app(c, app, all, json),
         Cmd::MoveStrip { strip, position } => commands::move_strip(c, &strip, position, json),
         Cmd::MoveBus { bus, position } => commands::move_bus(c, &bus, position, json),
-        Cmd::MoveApp { app, strip } => commands::move_app(c, app, &strip),
+        Cmd::MoveApp {
+            app,
+            strip,
+            default_output: _,
+        } => commands::move_app(c, app, strip.as_deref()),
         Cmd::AppVolume {
             app,
             gain,

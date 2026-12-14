@@ -234,6 +234,10 @@ struct Runner {
     /// The default output and microphone the session manager settled on,
     /// by `node.name`, updated by that listener.
     defaults: Rc<RefCell<apps::DefaultNames>>,
+    /// Application streams just let go of, watched for a moment in case
+    /// the session manager puts back where it had them; see
+    /// [`apps::LettingGo`].
+    letting_go: Rc<RefCell<apps::LettingGo>>,
     on_event: Rc<dyn Fn(EngineEvent) + Send>,
     /// Set when the state or the port set changed, cleared by `publish_params`.
     params_dirty: bool,
@@ -388,6 +392,7 @@ impl Connection {
             metadata: None,
             metadata_listener: None,
             defaults: Rc::default(),
+            letting_go: Rc::default(),
             on_event: on_event.clone(),
             params_dirty: true,
             old_params: VecDeque::new(),
@@ -739,7 +744,10 @@ impl Runner {
                 volume_db,
                 mute,
             } => self.set_system_volume(target, volume_db, mute),
-            EngineCommand::AppsDirty => self.emit_devices_apps(),
+            EngineCommand::AppsDirty => {
+                self.let_go_again();
+                self.emit_devices_apps();
+            }
             EngineCommand::FilterStateChanged => self.emit_status(),
             EngineCommand::LinkGone(out_port, in_port) => self.link_gone(out_port, in_port),
             // Handled by the command loop, which owns the main loop.

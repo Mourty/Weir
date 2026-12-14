@@ -621,16 +621,16 @@ impl App {
                 ui.label(RichText::new("Move to").color(theme::p().text_dim));
                 for (id, name) in others {
                     if ui.button(name).clicked() {
-                        self.actions.push(Request::MoveApp(MoveAppParams {
-                            app: a.id,
-                            strip: *id,
-                        }));
+                        self.actions
+                            .push(Request::MoveApp(MoveAppParams::to_strip(a.id, *id)));
                         ui.close();
                     }
                 }
                 if others.is_empty() {
                     ui.label(RichText::new("no other virtual strips").color(theme::p().text_dim));
                 }
+                ui.separator();
+                self.everything_else_item(ui, a.id);
             })
             .response
             .on_hover_text(

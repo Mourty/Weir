@@ -51,8 +51,9 @@ pub(super) enum EngineCommand {
     SetSoundsDevice(Option<String>),
     /// Record into these taps from the next snapshot on; none stops.
     SetRecordTaps(Vec<Arc<RecordTap>>),
-    /// Move an application stream to a virtual input strip.
-    MoveApp { app: u32, strip: StripId },
+    /// Move an application stream to a virtual input strip, or with no
+    /// strip, let it play where streams without a chosen place play.
+    MoveApp { app: u32, strip: Option<StripId> },
     /// Set an application stream's own volume and/or mute.
     SetAppVolume {
         app: u32,
@@ -166,7 +167,17 @@ impl EngineHandle {
 
     /// Move application stream `app` onto virtual strip `strip`.
     pub fn move_app(&self, app: u32, strip: StripId) -> Result<(), EngineError> {
-        self.send(EngineCommand::MoveApp { app, strip })
+        self.send(EngineCommand::MoveApp {
+            app,
+            strip: Some(strip),
+        })
+    }
+
+    /// Let application stream `app` play on the system's default output,
+    /// wherever it was moved before. The session manager also forgets
+    /// where it last put that application, so it starts there next time.
+    pub fn let_go_of_app(&self, app: u32) -> Result<(), EngineError> {
+        self.send(EngineCommand::MoveApp { app, strip: None })
     }
 
     /// Set an application stream's own volume, the one the system volume

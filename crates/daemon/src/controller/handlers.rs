@@ -5,7 +5,7 @@
 
 use super::hotkeys::Action;
 use super::names::{self, Mixers};
-use super::rules::rule_moves;
+use super::rules::{note_rules_taken_away, rule_moves};
 use super::undo_labels::undo_step;
 use super::{Controller, Subscriptions, MAX_SPECTRUM_TARGETS};
 use crate::config;
@@ -251,7 +251,8 @@ impl Controller {
         }
         let (rules, moves) = {
             let mut inner = self.inner.locked();
-            inner.app_rules = rules.clone();
+            let before = std::mem::replace(&mut inner.app_rules, rules.clone());
+            note_rules_taken_away(&mut inner, &before, &rules);
             // A new rule applies to what is already playing too.
             inner.rules_done.clear();
             inner.rules_tried.clear();
@@ -267,23 +268,40 @@ impl Controller {
     fn move_app(&self, p: MoveAppParams) -> Result<Value, RpcError> {
         {
             let inner = self.inner.locked();
-            match inner.mixer.strip(p.strip) {
-                None => return Err(unknown("strip", p.strip)),
-                Some(s) if s.kind != StripKind::Virtual => {
-                    return Err(RpcError::application(
-                        "apps can only be moved to virtual strips",
+            match (p.strip, p.default_output) {
+                (Some(_), true) => {
+                    return Err(RpcError::invalid_params(
+                        "give a strip or default_output, not both",
                     ))
                 }
-                _ => {}
+                (None, false) => {
+                    return Err(RpcError::invalid_params(
+                        "say where: a strip, or default_output",
+                    ))
+                }
+                (None, true) => {}
+                (Some(id), false) => match inner.mixer.strip(id) {
+                    None => return Err(unknown("strip", id)),
+                    Some(s) if s.kind != StripKind::Virtual => {
+                        return Err(RpcError::application(
+                            "apps can only be moved to virtual strips",
+                        ))
+                    }
+                    _ => {}
+                },
             }
             if !inner.apps.iter().any(|a| a.id == p.app) {
                 return Err(unknown("app", p.app));
             }
         }
-        self.engine()
-            .ok_or_else(|| RpcError::engine("engine disabled"))?
-            .move_app(p.app, p.strip)
-            .map_err(|e| RpcError::engine(e.to_string()))?;
+        let engine = self
+            .engine()
+            .ok_or_else(|| RpcError::engine("engine disabled"))?;
+        match p.strip {
+            Some(strip) => engine.move_app(p.app, strip),
+            None => engine.let_go_of_app(p.app),
+        }
+        .map_err(|e| RpcError::engine(e.to_string()))?;
         Ok(Value::Null)
     }
 

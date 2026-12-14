@@ -127,6 +127,9 @@ struct Inner {
     /// Keyed by id and name, since PipeWire hands a finished stream's id to
     /// the next one.
     rules_done: HashSet<(u32, String)>,
+    /// Applications to let play on the default output the next time they
+    /// play, as rules name them; see [`config::Config::let_go`].
+    let_go: Vec<String>,
     /// How many times each application was moved by its rule so far.
     rules_tried: HashMap<(u32, String), u8>,
     /// The scene last loaded or saved.
@@ -298,6 +301,7 @@ impl Controller {
                 app_rules,
                 rules_done: HashSet::new(),
                 rules_tried: HashMap::new(),
+                let_go: Vec::new(),
                 scene: None,
                 setup: None,
                 system_volumes: SystemVolumes::default(),
@@ -565,6 +569,7 @@ impl Controller {
                     settings: inner.settings.clone(),
                     mixer: inner.mixer.clone(),
                     app_rules: inner.app_rules.clone(),
+                    let_go: inner.let_go.clone(),
                     current_scene: inner.scene.clone(),
                     current_setup: inner.setup.clone(),
                     recorder: inner.recorder.clone(),
@@ -641,6 +646,11 @@ impl Controller {
         let mut inner = self.inner.locked();
         inner.scene = scene;
         inner.setup = setup;
+    }
+
+    /// The applications still to be let go of, from the config file.
+    pub fn restore_let_go(&self, apps: Vec<String>) {
+        self.inner.locked().let_go = apps;
     }
 
     /// The saved scenes and setups, and which of each is current.

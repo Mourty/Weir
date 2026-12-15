@@ -133,15 +133,28 @@ in the desktop's sound settings, goes back there each time it starts,
 because the system remembers (choose **Play where everything else plays**
 in its menu once, or give it a rule); and one that picks its own output in
 its settings, such as Discord or many games, ignores the default (a rule
-still moves it). While Weir is not
-running its devices are gone, so the system plays on your speakers or
-headphones; it comes back to the strip when Weir does.
+still moves it). While Weir is not running its devices are gone, so the
+system plays on your speakers or headphones; it comes back to the strip
+when Weir does.
 
 **Applications listen to a virtual bus.** In the same way, **Applications
 listen here** in a virtual bus's **…** menu makes it the system's default
 microphone, which calls and recording applications use unless one is
 picked in their own settings. The bus then says **applications listen
 here** in place of "virtual microphone".
+
+**Applications with their own output setting.** Many applications, such
+as Discord, OBS and most games, let you pick an output device in their own
+settings. Where there is one, picking a Weir strip there, such as "Chat
+(Weir)", is the steadiest way: the application keeps to its own choice. A
+rule moves it too, and wins, but when a rule and the application's own
+setting disagree, the application may behave oddly. One application can
+also play several streams under different names, and each needs its own
+rule. Discord, for example, at the time of writing plays its notification
+sounds as "discord" and calls as "WEBRTC VoiceEngine": its own output
+setting moves only the calls, and **Everything else** reaches only the
+sounds. The **Apps** menu shows each name while it plays. Other versions
+of an application, or other systems, may behave differently.
 
 **Weir's devices in Plasma's volume icon.** System Settings › Sound lists
 Weir's devices, but the volume icon in Plasma's panel hides them until

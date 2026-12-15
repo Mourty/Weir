@@ -14,7 +14,7 @@ use std::thread::JoinHandle;
 use tracing::{error, warn};
 use weir_protocol::{
     AppStream, DeviceInfo, EngineStatus, InsertStatus, Meters, MixerState, SoloMode, Spectrum,
-    StripId, StripOrBus, SystemVolumes,
+    StripId, StripOrBus, SystemDefaults, SystemVolumes,
 };
 
 /// Something the engine could not do.
@@ -51,11 +51,22 @@ pub(super) enum EngineCommand {
     SetSoundsDevice(Option<String>),
     /// Record into these taps from the next snapshot on; none stops.
     SetRecordTaps(Vec<Arc<RecordTap>>),
-    /// Move an application stream to a virtual input strip.
-    MoveApp { app: u32, strip: StripId },
+    /// Move an application stream to a virtual input strip, or with no
+    /// strip, let it play where streams without a chosen place play.
+    MoveApp { app: u32, strip: Option<StripId> },
     /// Set an application stream's own volume and/or mute.
     SetAppVolume {
         app: u32,
+        volume_db: Option<f32>,
+        mute: Option<bool>,
+    },
+    /// Make a device, by `node.name`, the system's default output, or its
+    /// default microphone when `input`.
+    SetDefault { input: bool, device: String },
+    /// Set the system volume and/or mute of a virtual strip's or virtual
+    /// bus's device.
+    SetSystemVolume {
+        target: StripOrBus,
         volume_db: Option<f32>,
         mute: Option<bool>,
     },
@@ -85,6 +96,8 @@ pub enum EngineEvent {
     Apps(Vec<AppStream>),
     /// The system volumes of Weir's own virtual devices.
     SystemVolumes(SystemVolumes),
+    /// The system's default output and microphone.
+    SystemDefaults(SystemDefaults),
     /// Whether the external effects of each strip and bus that has them on
     /// are connected.
     Inserts(Vec<InsertStatus>),
@@ -154,7 +167,17 @@ impl EngineHandle {
 
     /// Move application stream `app` onto virtual strip `strip`.
     pub fn move_app(&self, app: u32, strip: StripId) -> Result<(), EngineError> {
-        self.send(EngineCommand::MoveApp { app, strip })
+        self.send(EngineCommand::MoveApp {
+            app,
+            strip: Some(strip),
+        })
+    }
+
+    /// Let application stream `app` play on the system's default output,
+    /// wherever it was moved before. The session manager also forgets
+    /// where it last put that application, so it starts there next time.
+    pub fn let_go_of_app(&self, app: u32) -> Result<(), EngineError> {
+        self.send(EngineCommand::MoveApp { app, strip: None })
     }
 
     /// Set an application stream's own volume, the one the system volume
@@ -167,6 +190,28 @@ impl EngineHandle {
     ) -> Result<(), EngineError> {
         self.send(EngineCommand::SetAppVolume {
             app,
+            volume_db,
+            mute,
+        })
+    }
+
+    /// Make the device called `device` (its `node.name`) the system's
+    /// default output, or its default microphone when `input`: the setting
+    /// every desktop's sound settings change.
+    pub fn set_default(&self, input: bool, device: String) -> Result<(), EngineError> {
+        self.send(EngineCommand::SetDefault { input, device })
+    }
+
+    /// Set the system volume of a virtual strip's or bus's device, the one
+    /// the desktop's volume control shows. Absent fields are left alone.
+    pub fn set_system_volume(
+        &self,
+        target: StripOrBus,
+        volume_db: Option<f32>,
+        mute: Option<bool>,
+    ) -> Result<(), EngineError> {
+        self.send(EngineCommand::SetSystemVolume {
+            target,
             volume_db,
             mute,
         })

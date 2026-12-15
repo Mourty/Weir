@@ -270,6 +270,31 @@ of the requests that take names, `names::takes_names`); when the mixer has
 no strip of that name the rule waits, and loading a setup applies the
 rules afresh. Renames reach the rules as they reach hotkeys.
 
+**The system's sound** (`controller/system_sound.rs`, engine
+`runner/apps.rs`): the system's default output and microphone, and the
+system volume of Weir's own devices. Both belong to WirePlumber, below
+any desktop: the engine follows `default.audio.sink` and
+`default.audio.source` in PipeWire's `default` metadata, and writes a
+choice to `default.configured.audio.sink`/`source`, the keys every
+desktop's sound settings write, so the session manager remembers it and
+comes back to the strip or bus when Weir starts again. A system volume is
+the device node's `Props` (`channelVolumes`, `mute`), scaled so the
+balance between channels stays. Weir writes either only when asked: they
+are not part of the mixer, so there is no undo, no scene and nothing in
+Weir's files, and the desktop and its volume keys change them too. Only
+`Audio/Sink` nodes can be the default output, which Weir's strips are.
+
+Weir moves an application by setting `target.object` on its stream in the
+same metadata, and WirePlumber (0.4 and 0.5 alike) saves every such target
+as where that application goes from then on, keyed by its name, until
+the target is set to `-1`: no chosen place, so it follows the default.
+A rule's moves are saved like any other, so an application whose rule is
+taken away would keep going to the rule's strip and never follow the
+default. So taking away a rule that placed an application (`rules.rs`,
+`note_rules_taken_away`) sets its streams to `-1` at once, or, when it is
+not playing, puts it on the config's `let_go` list until it next plays.
+`move_app` with `default_output` does the same by hand.
+
 **Applications heard** (`seen_apps.rs`) are kept so rules can be made for
 ones not playing now. Each list of applications the engine reports is
 compared with the one before, by name: a name not playing before starts

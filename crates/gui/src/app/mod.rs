@@ -52,6 +52,7 @@ mod settings;
 mod sounds;
 mod status;
 mod strip;
+mod system_sound;
 mod top_bar;
 mod transfer;
 mod updates;
@@ -96,6 +97,8 @@ enum Key {
     ClipClear(StripOrBus),
     BusDelay(BusId),
     AppVolume(u32),
+    /// The system volume of a virtual strip's or bus's device, in percent.
+    SystemVolume(StripOrBus),
 }
 
 /// What the window reads from the client at the start of a frame, so the
@@ -613,6 +616,7 @@ fn key_request(key: Key, v: f32) -> Request {
             volume_delta_db: None,
             mute: None,
         }),
+        Key::SystemVolume(target) => system_sound::volume_request(target, Some(v), None),
         Key::StripSend(strip, bus) => Request::SetRoute(RouteParams {
             strip,
             bus,

@@ -94,12 +94,17 @@ output device. There are three ways:
   the strip's device, such as "Music (Weir)".
 * In Weir's **Apps** menu at the top right, which lists everything playing
   sound, pick an application and a strip under **Move to**. On a virtual
-  strip, clicking an application's name does the same.
+  strip, clicking an application's name does the same. **Play where
+  everything else plays** in the same menu sends it back to the system's
+  default output.
 * Let a **rule** do it every time. In the **Apps** menu, pick an application
   and **Always play … into** a strip; or open **Rules…** from the same menu
   to see and change them all. A rule moves an application as soon as it
   starts playing. Move it by hand afterwards and it stays where you put it.
-  A rule set to **leave alone** keeps Weir's hands off it. Rules remember
+  A rule set to **leave alone** keeps Weir's hands off it. Remove a rule
+  (or set it to leave alone) and the application plays where everything
+  else plays again: at once if it is playing, otherwise the next time it
+  starts. Rules remember
   the strip's name, so they work in every setup: in a setup without that
   strip the rule waits, shown as "(not in this setup)".
 
@@ -114,15 +119,42 @@ part of an export. For an application Weir has never heard, type its name
 under the rules and use **+ Rule by name**.
 
 **Everything else into one strip.** An application with no rule plays on
-the system's default output. Make one of Weir's strips the default, and
-every application without a rule plays into it, while rules still move
-the ones you name to their own strips. Two kinds slip past: an
-application you once moved by hand goes back where you moved it (move it
-onto the strip once, or give it a rule), and one that picks its own
-output in its settings, such as Discord or many games, ignores the
-default (a rule still moves it). While Weir is not running its devices
-are gone, so the system plays on your speakers or headphones until Weir
-is back.
+the system's default output. The last line of the rules, **Everything
+else**, picks which strip that is (or a device, past Weir), and so does
+**Everything else plays here** in a virtual strip's **…** menu. Every
+application without a rule then plays into that strip, while rules still
+move the ones you name to their own strips. This is the same setting as
+the default output in the desktop's sound settings, so the desktop shows
+the change, and your volume keys now turn that strip up and down (see
+[the system's volume on Weir's devices](#the-systems-volume-on-weirs-devices)).
+The strip shows a pill reading **everything else** with that volume on
+it. Two kinds slip past: an application once moved somewhere, in Weir or
+in the desktop's sound settings, goes back there each time it starts,
+because the system remembers (choose **Play where everything else plays**
+in its menu once, or give it a rule); and one that picks its own output in
+its settings, such as Discord or many games, ignores the default (a rule
+still moves it). While Weir is not running its devices are gone, so the
+system plays on your speakers or headphones; it comes back to the strip
+when Weir does.
+
+**Applications listen to a virtual bus.** In the same way, **Applications
+listen here** in a virtual bus's **…** menu makes it the system's default
+microphone, which calls and recording applications use unless one is
+picked in their own settings. The bus then says **applications listen
+here** in place of "virtual microphone".
+
+**Applications with their own output setting.** Many applications, such
+as Discord, OBS and most games, let you pick an output device in their own
+settings. Where there is one, picking a Weir strip there, such as "Chat
+(Weir)", is the steadiest way: the application keeps to its own choice. A
+rule moves it too, and wins, but when a rule and the application's own
+setting disagree, the application may behave oddly. One application can
+also play several streams under different names, and each needs its own
+rule. Discord, for example, at the time of writing plays its notification
+sounds as "discord" and calls as "WEBRTC VoiceEngine": its own output
+setting moves only the calls, and **Everything else** reaches only the
+sounds. The **Apps** menu shows each name while it plays. Other versions
+of an application, or other systems, may behave differently.
 
 **Weir's devices in Plasma's volume icon.** System Settings › Sound lists
 Weir's devices, but the volume icon in Plasma's panel hides them until
@@ -142,13 +174,27 @@ device from the list under the strip's name. A device that is unplugged
 keeps its place, grayed out with "not plugged in" under it, and is used
 again as soon as it comes back.
 
+<a id="the-systems-volume-on-weirs-devices"></a>
 **The system's volume on Weir's devices.** Weir's own devices also appear
-in the system's volume control, with a volume of their own. Weir never
-changes those, because they belong to the system, but when one is not at
-100% the strip or bus says so in yellow, for example "system volume 70%":
-everything through that device is turned down before (for a strip) or
-after (for a bus) Weir's own fader. Put it back to 100% in the system's
-volume control.
+in the system's volume control, with a volume of their own: everything
+through one is turned down before (for a strip) or after (for a bus)
+Weir's own fader. A virtual strip or bus shows it as a rounded **System**
+pill with a speaker, filled as far as the volume goes, set apart from the
+applications' thin green sliders below it:
+
+* On the strip where everything else plays it is always there, reading
+  **everything else**, because your volume keys and the desktop's volume
+  control change it.
+* Elsewhere it shows only when something turned the device down or muted
+  it, in yellow, for example **System 70%**. Nothing in Weir does that by
+  itself; often it is an application such as Discord turning a
+  microphone down.
+
+Drag the pill sideways or scroll on it to change the volume, double-click
+it for 100%, or click it for a small window with a wider slider,
+**Mute** and **Back to 100%**. The percentage is the one the desktop's
+volume control shows, and a change in either shows in the other. Weir
+changes this volume only when you do; it is not part of undo or scenes.
 
 ## A tour of the window
 
@@ -1006,6 +1052,12 @@ of its own, with its pages down the left side.
 * **Starting Weir**: **Start Weir when I log in**, and what Weir does
   when it starts: open the mixer window, start it minimized, or run in the
   tray without a window.
+* **The system's sound**: where applications without a rule play (the
+  system's default output) and what applications listen to (its default
+  microphone), each a strip or bus of Weir's or a device past Weir. The
+  rest of your speakers', headphones' and microphones' settings, such as
+  which jack or Bluetooth headset and their own volumes, stay in the
+  desktop's sound settings: **Open Sound settings** opens them.
 * **Tray icon**: in color, or in one color that matches the panel like the
   desktop's own tray icons.
 * **Updates**: **Tell me when a new version of Weir is out**, what the last
@@ -1294,14 +1346,18 @@ after you restart them. Their rules put them back on their strips. A
 recording keeps going, without the time PipeWire was away.
 
 **An application plays somewhere else.** PipeWire's session manager puts
-new applications on the system's default output. Move it with the **Apps**
-menu, which the session manager remembers for next time, or give it a rule.
+new applications on the system's default output, except one moved
+somewhere before: it remembers where each application was last moved, in
+Weir or in the desktop's sound settings, and puts it there again. Move it
+with the **Apps** menu, give it a rule, or choose **Play where everything
+else plays** in its menu to send it back to the default output for good.
 To send every application without a rule to one strip, make that strip
 the default output (see [Getting sound into Weir](#getting-sound-into-weir)).
 
 **An application is quiet.** Check its own volume slider under its strip,
-and whether the strip shows a yellow "system volume" note: the system's
-volume control may have Weir's device turned down.
+and whether the strip shows a yellow **System** pill: the system's volume
+control may have Weir's device turned down. Double-click the pill to put
+it back to 100%.
 
 **Noise suppression does nothing.** It only works at 48 kHz. The settings
 window says when PipeWire runs at another rate; hold it at 48 kHz under

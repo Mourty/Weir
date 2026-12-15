@@ -82,13 +82,36 @@ fn run() -> Result<()> {
         Cmd::ForgetApp { app, all } => commands::forget_app(c, app, all, json),
         Cmd::MoveStrip { strip, position } => commands::move_strip(c, &strip, position, json),
         Cmd::MoveBus { bus, position } => commands::move_bus(c, &bus, position, json),
-        Cmd::MoveApp { app, strip } => commands::move_app(c, app, &strip),
+        Cmd::MoveApp {
+            app,
+            strip,
+            default_output: _,
+        } => commands::move_app(c, app, strip.as_deref()),
         Cmd::AppVolume {
             app,
             gain,
             gain_by,
             mute,
         } => commands::app_volume(c, app, gain, gain_by, mute.as_deref()),
+        Cmd::Defaults => commands::defaults(c, json),
+        Cmd::DefaultOutput { strip, device } => {
+            commands::default_output(c, strip.as_deref(), device)
+        }
+        Cmd::DefaultInput { bus, device } => commands::default_input(c, bus.as_deref(), device),
+        Cmd::SystemVolume {
+            strip,
+            bus,
+            percent,
+            by,
+            mute,
+        } => commands::system_volume(
+            c,
+            strip.as_deref(),
+            bus.as_deref(),
+            percent,
+            by,
+            mute.as_deref(),
+        ),
         Cmd::Show => commands::show_window(c),
         Cmd::Restart { window, safe } => commands::restart(c, window, safe),
         Cmd::SafeMode { action } => commands::safe_mode(c, action, json),

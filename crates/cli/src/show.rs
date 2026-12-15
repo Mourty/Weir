@@ -209,11 +209,42 @@ pub fn state(st: &FullState) {
     if !lines.is_empty() {
         println!("\nEXTERNAL EFFECTS\n{}", lines.join("\n"));
     }
+    println!();
+    defaults(st);
     system_volumes(st);
 }
 
-/// The system's own volume on our devices, which Weir never sets, when it
-/// is turning any of them down.
+/// The system's default output and microphone, by strip, bus or device.
+pub fn defaults(st: &FullState) {
+    let named = |d: &Option<DefaultDevice>| match d {
+        None => "nothing yet".to_string(),
+        Some(d) => {
+            if let Some(s) = d.strip.and_then(|id| st.mixer.strip(id)) {
+                format!("the strip '{}'", s.name)
+            } else if let Some(b) = d.bus.and_then(|id| st.mixer.bus(id)) {
+                format!("the bus '{}'", b.name)
+            } else {
+                let description = st
+                    .devices
+                    .iter()
+                    .find(|x| x.name == d.device)
+                    .map_or(d.device.as_str(), |x| x.description.as_str());
+                format!("'{description}', past Weir")
+            }
+        }
+    };
+    println!(
+        "Applications without a rule play into {}.",
+        named(&st.system_defaults.output)
+    );
+    println!(
+        "Applications listen to {}.",
+        named(&st.system_defaults.input)
+    );
+}
+
+/// The system's own volume on our devices, which Weir sets only when
+/// asked, when it is turning any of them down.
 fn system_volumes(st: &FullState) {
     let describe = |v: &SystemVolume| {
         if v.mute {

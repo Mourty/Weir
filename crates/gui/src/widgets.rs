@@ -740,6 +740,117 @@ pub fn mini_volume(ui: &mut Ui, value_db: &mut f32, width: f32, muted: bool) -> 
     ))
 }
 
+/// The system volume of one of Weir's devices, as a pill-shaped bar with
+/// a speaker, `label` and the percentage on it. Its shape, its color and
+/// its words set it apart from applications' thin green sliders. Drag or
+/// scroll to change it, double-click for 100%; a click is left to the
+/// caller. `percent` is on the system's own scale. `warn` draws it in the
+/// warning color, for a volume nobody here asked for.
+pub fn system_pill(
+    ui: &mut Ui,
+    percent: &mut f32,
+    width: f32,
+    label: &str,
+    muted: bool,
+    warn: bool,
+) -> Response {
+    const H: f32 = 18.0;
+    let (rect, mut response) = ui.allocate_exact_size(vec2(width, H), Sense::click_and_drag());
+    let mut changed = false;
+    if response.double_clicked() {
+        *percent = 100.0;
+        changed = true;
+    } else if response.dragged() {
+        let step = response.drag_delta().x / width.max(1.0) * 100.0;
+        if step != 0.0 {
+            *percent = (*percent + step).clamp(0.0, 100.0);
+            changed = true;
+        }
+    }
+    if response.hovered() {
+        let scroll = wheel(ui);
+        if scroll != 0.0 {
+            *percent = (*percent + if scroll > 0.0 { 5.0 } else { -5.0 }).clamp(0.0, 100.0);
+            changed = true;
+        }
+    }
+    if changed {
+        response.mark_changed();
+    }
+
+    let p = theme::p();
+    let tone = if warn { p.warning } else { p.system };
+    let painter = ui.painter();
+    let round = CornerRadius::same((H / 2.0) as u8);
+    painter.rect_filled(rect, round, p.track);
+    let fill_w = rect.width() * (*percent / 100.0).clamp(0.0, 1.0);
+    if fill_w >= 1.0 {
+        let fill = Rect::from_min_size(rect.min, vec2(fill_w, H));
+        let strength = if muted { 0.12 } else { 0.4 };
+        painter.rect_filled(fill, round, tone.gamma_multiply(strength));
+    }
+    let edge = if response.hovered() || response.dragged() {
+        tone
+    } else {
+        tone.gamma_multiply(0.75)
+    };
+    painter.rect_stroke(
+        rect,
+        round,
+        Stroke::new(1.0_f32, edge),
+        egui::StrokeKind::Inside,
+    );
+
+    // A speaker: a box and a cone, then a wave, or a cross when muted.
+    let text = if warn { p.warning } else { p.text };
+    let x = rect.left() + 7.0;
+    let y = rect.center().y;
+    painter.add(egui::Shape::convex_polygon(
+        vec![
+            pos2(x, y - 1.8),
+            pos2(x + 2.2, y - 1.8),
+            pos2(x + 5.0, y - 4.2),
+            pos2(x + 5.0, y + 4.2),
+            pos2(x + 2.2, y + 1.8),
+            pos2(x, y + 1.8),
+        ],
+        text,
+        Stroke::NONE,
+    ));
+    let wave = Stroke::new(1.1_f32, text);
+    if muted {
+        painter.line_segment([pos2(x + 6.8, y - 2.2), pos2(x + 10.6, y + 2.2)], wave);
+        painter.line_segment([pos2(x + 6.8, y + 2.2), pos2(x + 10.6, y - 2.2)], wave);
+    } else {
+        let arc: Vec<_> = (-4..=4)
+            .map(|k| {
+                let a = k as f32 * 0.17;
+                pos2(x + 5.4 + 3.6 * a.cos(), y + 3.6 * a.sin())
+            })
+            .collect();
+        painter.add(egui::Shape::line(arc, wave));
+    }
+
+    let value = if muted {
+        "muted".to_string()
+    } else {
+        format!("{:.0}%", *percent)
+    };
+    let value = painter.layout_no_wrap(value, FontId::proportional(10.0), text);
+    let value_x = rect.right() - 8.0 - value.size().x;
+    painter.galley(pos2(value_x, y - value.size().y / 2.0), value, text);
+    let label_x = x + 14.0;
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        label.to_string(),
+        FontId::proportional(10.0),
+        text,
+    );
+    job.wrap = egui::text::TextWrapping::truncate_at_width((value_x - 4.0 - label_x).max(0.0));
+    let label = painter.layout_job(job);
+    painter.galley(pos2(label_x, y - label.size().y / 2.0), label, text);
+    response
+}
+
 /// A small on/off switch, sliding over when clicked.
 pub fn switch(ui: &mut Ui, on: bool) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(32.0, 18.0), Sense::click());

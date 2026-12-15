@@ -228,7 +228,7 @@ impl Runner {
                 .node_by_name(&name)
                 .is_some_and(|n| n.serial.is_some() && n.serial != m.old_serial);
             if ready {
-                self.move_app(m.app, m.strip);
+                self.move_app(m.app, Some(m.strip));
             } else {
                 waiting.push(m);
             }

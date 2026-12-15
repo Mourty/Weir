@@ -17,6 +17,7 @@ fuzzing = []
 weir-protocol.workspace = true
 arc-swap.workspace = true
 tracing.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 pipewire.workspace = true
 libspa.workspace = true

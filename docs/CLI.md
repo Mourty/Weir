@@ -24,6 +24,7 @@ weirctl scene load Streaming           # everything as saved for streaming
 * [Routing](#routing): `route`
 * [Adding, removing and moving](#adding-removing-and-moving)
 * [Applications](#applications): `move-app`, `app-volume`, `rules`, `rule`, `unrule`, `seen-apps`, `forget-app`
+* [The system's sound](#the-systems-sound): `defaults`, `default-output`, `default-input`, `system-volume`
 * [Equalizer presets](#equalizer-presets): `eq`
 * [Meter colors](#meter-colors): `meter-colors`
 * [Scenes and setups](#scenes-and-setups): `scene`, `setup`
@@ -245,10 +246,11 @@ weirctl move-bus Speakers 1
 | Command | |
 |---|---|
 | `weirctl move-app APP STRIP` | Move a playing application, by the id `weirctl apps` shows, to a virtual strip. |
+| `weirctl move-app APP --default-output` | Let it play where applications without a rule play, the system's default output. The system also forgets where it was moved before, so it starts there next time. |
 | `weirctl app-volume APP [--gain DB] [--gain-by DB] [--mute on\|off\|toggle]` | Set an application's own volume, the one the system's volume control shows for it. |
 | `weirctl rules` | List where applications go when they start playing. |
 | `weirctl rule APP STRIP` | Always put an application on a strip when it starts playing, by the name `weirctl apps` shows or its program's name. `leave` in place of a strip leaves it alone. The strip may be one only a saved setup has: the rule waits for that setup. |
-| `weirctl unrule APP` | Remove its rule. |
+| `weirctl unrule APP` | Remove its rule. The application then plays on the system's default output: at once if it is playing, otherwise the next time it plays. |
 | `weirctl seen-apps` | List the applications heard playing in the last 90 days, newest first: when, the strip each last played into, and its rule. For making rules for applications that are not playing now. |
 | `weirctl forget-app APP` | Take an application off that list; not one playing now. |
 | `weirctl forget-app --all` | Forget every application heard, but those playing now. |
@@ -256,6 +258,7 @@ weirctl move-bus Speakers 1
 ```sh
 weirctl apps
 weirctl move-app 87 Music
+weirctl move-app 87 --default-output
 weirctl app-volume 87 --gain -6
 weirctl app-volume 87 --mute toggle
 weirctl rule Spotify Music
@@ -270,6 +273,35 @@ Application ids come from PipeWire and change each time an application
 starts, so look them up with `weirctl apps` first. For an application that
 should always go to the same strip, a rule is simpler. The list of
 applications heard stays on this computer; exports leave it out.
+
+## The system's sound
+
+The system's default output and microphone, and the system volume of
+Weir's own devices: the same settings the desktop's sound settings show
+and change. They belong to the system, so `undo` leaves them alone.
+
+| Command | |
+|---|---|
+| `weirctl defaults` | Say where applications without a rule play, and what applications listen to. |
+| `weirctl default-output STRIP` | Make a virtual strip where applications without a rule play: the system's default output. |
+| `weirctl default-output --device NAME` | Or a playback device, by its name from `weirctl devices`, past Weir. |
+| `weirctl default-input BUS` | Make a virtual bus what calls and recording applications listen to: the system's default microphone. |
+| `weirctl default-input --device NAME` | Or an input device, past Weir. |
+| `weirctl system-volume --strip STRIP [--percent N] [--by N] [--mute on\|off\|toggle]` | Set the system volume of a virtual strip's device, as the desktop's volume control shows it: 0 to 100%. `--by` moves it by that many points. |
+| `weirctl system-volume --bus BUS ...` | The same for a virtual bus's device. |
+
+```sh
+weirctl defaults
+weirctl default-output Music
+weirctl default-input "Stream Mic"
+weirctl system-volume --strip Music --percent 70
+weirctl system-volume --strip Music --by -10
+weirctl system-volume --bus "Stream Mic" --mute toggle
+weirctl system-volume --strip Music --percent 100 --mute off
+```
+
+`weirctl state` ends with the same two lines as `weirctl defaults`, and
+names any of Weir's devices the system has turned down.
 
 ## Equalizer presets
 

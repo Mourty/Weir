@@ -343,6 +343,7 @@ fn read_loop(
                 Notification::AppRulesChanged(r) => sh.state.app_rules = r,
                 Notification::LibraryChanged(l) => sh.state.library = l,
                 Notification::SystemVolumesChanged(v) => sh.state.system_volumes = v,
+                Notification::SystemDefaultsChanged(d) => sh.state.system_defaults = d,
                 Notification::InsertsChanged(v) => sh.state.inserts = v,
                 Notification::HotkeysChanged(h) => sh.state.hotkeys = h,
                 Notification::WindowLook(look) => sh.window_look = Some(look),

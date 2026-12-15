@@ -658,30 +658,6 @@ pub(super) fn paint_color_band(ui: &Ui, rect: egui::Rect, color: Option<&str>) {
     }
 }
 
-/// "70% (-9.3 dB)", or "muted".
-pub(super) fn system_volume_text(v: &SystemVolume) -> String {
-    if v.mute {
-        "muted".to_string()
-    } else {
-        format!("{:.0}% ({:.1} dB)", v.percent(), v.volume_db)
-    }
-}
-
-/// A small note that the system's volume control is turning one of Weir's
-/// devices down. Shown, never changed: that volume belongs to the system.
-pub(super) fn system_volume_note(ui: &mut Ui, v: &SystemVolume, explain: &str) -> egui::Response {
-    let text = if v.mute {
-        "muted by the system".to_string()
-    } else {
-        format!("system volume {:.0}%", v.percent())
-    };
-    ui.label(RichText::new(text).size(10.0).color(theme::p().warning))
-        .on_hover_text(format!(
-            "{explain}\n\nWeir shows this but leaves it alone. Change it in the system's volume \
-         control if you want it back at 100%."
-        ))
-}
-
 /// The band under a strip's or bus's name, exactly [`theme::BAND_H`] tall
 /// whatever it holds, so every column's fader lines up. What does not fit
 /// (a long note about an unplugged device in a large desktop font, say)

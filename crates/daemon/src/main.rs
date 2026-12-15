@@ -142,6 +142,7 @@ async fn main() -> Result<()> {
     diagnostics::note_for_crashes(&controller.settings());
     controller.set_recorder_settings(loaded.recorder);
     controller.restore_current(loaded.scene, loaded.setup);
+    controller.restore_let_go(loaded.let_go);
     controller.apply_engine_options();
     controller.push_sounds();
     controller.refresh_start_at_login();
@@ -266,6 +267,7 @@ struct Loaded {
     settings: config::Settings,
     mixer: MixerState,
     app_rules: Vec<AppRule>,
+    let_go: Vec<String>,
     scene: Option<String>,
     setup: Option<String>,
     recorder: weir_protocol::RecorderSettings,
@@ -295,6 +297,7 @@ fn load_config(paths: &config::Paths, reset: bool) -> Result<Loaded> {
                 settings: cfg.settings,
                 mixer: cfg.mixer,
                 app_rules: cfg.app_rules,
+                let_go: cfg.let_go,
                 scene: cfg.current_scene,
                 setup: cfg.current_setup,
                 recorder: cfg.recorder,
@@ -308,6 +311,7 @@ fn load_config(paths: &config::Paths, reset: bool) -> Result<Loaded> {
                 settings: config::Settings::default(),
                 mixer: defaults::default_mixer(),
                 app_rules: Vec::new(),
+                let_go: Vec::new(),
                 scene: None,
                 setup: None,
                 recorder: Default::default(),

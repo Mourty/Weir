@@ -250,9 +250,11 @@ pub enum Topic {
     State,
     /// `meters`: periodic peak levels.
     Meters,
-    /// `devices_changed`, `system_volumes_changed` and `inserts_changed`: a
-    /// device appeared or vanished, the system volume of one of Weir's
-    /// devices changed, or external effects were connected or disconnected.
+    /// `devices_changed`, `system_volumes_changed`,
+    /// `system_defaults_changed` and `inserts_changed`: a device appeared
+    /// or vanished, the system volume of one of Weir's devices or the
+    /// system's default output or microphone changed, or external effects
+    /// were connected or disconnected.
     Devices,
     /// `apps_changed` and `seen_apps_changed`: an application stream
     /// appeared, vanished or moved, or the list of applications heard
@@ -979,13 +981,39 @@ pub struct MoveParams {
     pub index: usize,
 }
 
-/// Parameters of `move_app`.
+/// Parameters of `move_app`. Give `strip` or `default_output`, not both.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct MoveAppParams {
     /// PipeWire node id of the application stream.
     pub app: u32,
     /// The virtual strip to move it to, by id or name.
-    pub strip: StripId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip: Option<StripId>,
+    /// `true`: let it play where applications without a rule play, the
+    /// system's default output. The system also stops remembering where
+    /// the application was moved before, so it starts there next time.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub default_output: bool,
+}
+
+impl MoveAppParams {
+    /// Move `app` onto `strip`.
+    pub fn to_strip(app: u32, strip: StripId) -> Self {
+        Self {
+            app,
+            strip: Some(strip),
+            default_output: false,
+        }
+    }
+
+    /// Let `app` play on the system's default output.
+    pub fn to_default_output(app: u32) -> Self {
+        Self {
+            app,
+            strip: None,
+            default_output: true,
+        }
+    }
 }
 
 /// Change an application stream's own volume. Absent fields are unchanged,
@@ -1002,6 +1030,59 @@ pub struct AppVolumeParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub volume_delta_db: Option<f32>,
     /// Mute or unmute the stream itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mute: Option<Flag>,
+}
+
+/// Parameters of `set_default_output`: one of the two.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct DefaultOutputParams {
+    /// A virtual strip, by id or name: applications without a rule play
+    /// into it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip: Option<StripId>,
+    /// Or a playback device, by its name as in [`DeviceInfo`], for them to
+    /// play straight there, past Weir.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+}
+
+/// Parameters of `set_default_input`: one of the two.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct DefaultInputParams {
+    /// A virtual bus, by id or name: calls and recording applications
+    /// listen to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bus: Option<BusId>,
+    /// Or a microphone or other input device, by its name as in
+    /// [`DeviceInfo`], for them to listen to it straight, past Weir.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+}
+
+/// Change the system volume of one of Weir's own devices: a virtual
+/// strip's or a virtual bus's. Give the strip or the bus, and at least one
+/// change.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct SystemVolumeParams {
+    /// A virtual strip, by id or name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip: Option<StripId>,
+    /// Or a virtual bus, by id or name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bus: Option<BusId>,
+    /// Set the volume as the percentage the system's volume control shows,
+    /// 0 to 100.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub percent: Option<f32>,
+    /// Or set it in dB, 0 being 100%.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume_db: Option<f32>,
+    /// Change it by this many percentage points, after `percent` if both
+    /// are given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub percent_delta: Option<f32>,
+    /// Mute or unmute it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mute: Option<Flag>,
 }
@@ -1199,6 +1280,19 @@ pub enum Request {
     MoveApp(MoveAppParams),
     /// Returns `null`.
     SetAppVolume(AppVolumeParams),
+    /// Make a virtual strip, or a playback device, the system's default
+    /// output: where applications without a rule play. The same setting
+    /// the desktop's sound settings change. Returns `null`;
+    /// `system_defaults_changed` follows once the system has taken it.
+    SetDefaultOutput(DefaultOutputParams),
+    /// Make a virtual bus, or an input device, the system's default
+    /// microphone: what calls and recording applications listen to.
+    /// Returns `null`; `system_defaults_changed` follows.
+    SetDefaultInput(DefaultInputParams),
+    /// Change the system volume of a virtual strip's or virtual bus's
+    /// device, the one the desktop's volume control and volume keys
+    /// change. Returns `null`; `system_volumes_changed` follows.
+    SetSystemVolume(SystemVolumeParams),
     /// Returns the updated [`Settings`].
     SetSettings(SettingsPatch),
     /// Bring the mixer window to the front, starting it if it is not
@@ -1477,6 +1571,8 @@ pub enum Notification {
     LibraryChanged(Library),
     /// The system volume of one of Weir's virtual devices changed.
     SystemVolumesChanged(SystemVolumes),
+    /// The system's default output or microphone changed.
+    SystemDefaultsChanged(SystemDefaults),
     /// Whether the external effects of each strip and bus that has them on
     /// are connected changed.
     InsertsChanged(Vec<InsertStatus>),
@@ -1498,9 +1594,10 @@ impl Notification {
             | Self::AppRulesChanged(_)
             | Self::LibraryChanged(_) => Topic::State,
             Self::Meters(_) => Topic::Meters,
-            Self::DevicesChanged(_) | Self::SystemVolumesChanged(_) | Self::InsertsChanged(_) => {
-                Topic::Devices
-            }
+            Self::DevicesChanged(_)
+            | Self::SystemVolumesChanged(_)
+            | Self::SystemDefaultsChanged(_)
+            | Self::InsertsChanged(_) => Topic::Devices,
             Self::AppsChanged(_) | Self::SeenAppsChanged(_) => Topic::Apps,
             Self::EngineChanged(_) => Topic::Engine,
             Self::SettingsChanged(_) | Self::UpdateChanged(_) | Self::SafeModeChanged(_) => {

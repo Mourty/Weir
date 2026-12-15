@@ -694,6 +694,9 @@ pub fn describe_step(step: &HotkeyStep, m: &MixerState) -> String {
             )
         }
         "set_app_volume" => "An application's volume".into(),
+        "move_app" if p.get("default_output") == Some(&Value::Bool(true)) => {
+            "Let an application play on the default output".into()
+        }
         "move_app" => format!("Move an application to {}", strip_name(m, p.get("strip"))),
         "set_settings" => "Change Weir's settings".into(),
         other => format!("Request {other}"),

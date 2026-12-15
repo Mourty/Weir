@@ -10,17 +10,74 @@ use std::sync::atomic::Ordering;
 use tracing::warn;
 use weir_protocol::crash::Locked;
 use weir_protocol::{
-    find_named, rule_for, to_json, Notification, RpcError, SeenApp, StripId, TargetKind,
+    find_named, rule_for, to_json, AppRule, AppStream, Notification, RpcError, SeenApp, StripId,
+    TargetKind,
 };
 
 /// How many times a rule tries to move an application before leaving it be,
 /// in case something else keeps moving it back.
 const RULE_ATTEMPTS: u8 = 3;
 
+/// How many applications whose rule went away are remembered until they
+/// play again. Past this, the oldest are dropped.
+const LET_GO_MAX: usize = 100;
+
+/// A move the application rules call for.
+pub(super) struct Move {
+    pub app: u32,
+    pub name: String,
+    pub to: Place,
+}
+
+/// Where a [`Move`] puts an application.
+pub(super) enum Place {
+    /// The strip its rule names.
+    Strip(StripId),
+    /// The system's default output, since its rule went away. Moving it
+    /// there also makes the system forget the strip the rule kept putting
+    /// it on, which it would otherwise go back to every time. The name is
+    /// its entry in the let-go list.
+    LetGo(String),
+}
+
+/// Whether `app` is the application `name`, the way a rule names one.
+fn named(name: &str, app: &AppStream) -> bool {
+    AppRule {
+        app: name.to_string(),
+        strip: None,
+    }
+    .matches(app)
+}
+
+/// The rules were `before` and are now `after`: every application a rule
+/// put on a strip and none does now joins the let-go list, and those a rule
+/// puts on a strip again leave it.
+pub(super) fn note_rules_taken_away(inner: &mut Inner, before: &[AppRule], after: &[AppRule]) {
+    let placed = |rules: &[AppRule], app: &str| {
+        rules
+            .iter()
+            .any(|r| r.strip.is_some() && r.app.trim().eq_ignore_ascii_case(app.trim()))
+    };
+    inner.let_go.retain(|w| !placed(after, w));
+    for old in before {
+        if old.strip.is_some()
+            && !placed(after, &old.app)
+            && !inner
+                .let_go
+                .iter()
+                .any(|w| w.eq_ignore_ascii_case(&old.app))
+        {
+            inner.let_go.push(old.app.clone());
+        }
+    }
+    let excess = inner.let_go.len().saturating_sub(LET_GO_MAX);
+    inner.let_go.drain(..excess);
+}
+
 /// The moves the application rules call for: each application not dealt with
-/// yet whose rule puts it on a strip it is not on. Returns `(app, name,
-/// strip)` for each.
-pub(super) fn rule_moves(inner: &mut Inner) -> Vec<(u32, String, StripId)> {
+/// yet whose rule puts it on a strip it is not on, and each with no rule now
+/// that is on the let-go list.
+pub(super) fn rule_moves(inner: &mut Inner) -> Vec<Move> {
     let playing: HashSet<(u32, String)> =
         inner.apps.iter().map(|a| (a.id, a.name.clone())).collect();
     inner.rules_done.retain(|k| playing.contains(k));
@@ -33,6 +90,13 @@ pub(super) fn rule_moves(inner: &mut Inner) -> Vec<(u32, String, StripId)> {
         }
         let Some(name) = rule_for(&inner.app_rules, a).and_then(|r| r.strip.as_deref()) else {
             inner.rules_done.insert(key);
+            if let Some(entry) = inner.let_go.iter().find(|w| named(w, a)) {
+                moves.push(Move {
+                    app: a.id,
+                    name: a.name.clone(),
+                    to: Place::LetGo(entry.clone()),
+                });
+            }
             continue;
         };
         // A strip this setup does not have: the rule waits, and is looked
@@ -54,7 +118,11 @@ pub(super) fn rule_moves(inner: &mut Inner) -> Vec<(u32, String, StripId)> {
             continue;
         }
         *tried += 1;
-        moves.push((a.id, a.name.clone(), target));
+        moves.push(Move {
+            app: a.id,
+            name: a.name.clone(),
+            to: Place::Strip(target),
+        });
     }
     moves
 }
@@ -148,7 +216,7 @@ impl super::Controller {
     }
 
     /// Carry out moves the application rules asked for.
-    pub(super) fn make_moves(&self, moves: Vec<(u32, String, StripId)>) {
+    pub(super) fn make_moves(&self, moves: Vec<Move>) {
         let Some(engine) = self.engine() else {
             return;
         };
@@ -157,11 +225,33 @@ impl super::Controller {
         if self.holds(&weir_protocol::SafeItem::AppRules) {
             return;
         }
-        for (app, name, strip) in moves {
-            tracing::info!("rule: moving {name} ({app}) to strip {strip}");
-            if let Err(e) = engine.move_app(app, strip) {
-                warn!("could not move {name}: {e}");
+        let mut let_go = Vec::new();
+        for Move { app, name, to } in moves {
+            match to {
+                Place::Strip(strip) => {
+                    tracing::info!("rule: moving {name} ({app}) to strip {strip}");
+                    if let Err(e) = engine.move_app(app, strip) {
+                        warn!("could not move {name}: {e}");
+                    }
+                }
+                Place::LetGo(entry) => {
+                    tracing::info!("rule gone: letting {name} ({app}) play on the default output");
+                    match engine.let_go_of_app(app) {
+                        Ok(()) => let_go.push(entry),
+                        Err(e) => warn!("could not move {name}: {e}"),
+                    }
+                }
             }
+        }
+        // Every stream of it playing now was let go above, and the system
+        // has forgotten its old place: later ones go to the default output
+        // by themselves.
+        if !let_go.is_empty() {
+            self.inner
+                .locked()
+                .let_go
+                .retain(|w| !let_go.iter().any(|g| g.eq_ignore_ascii_case(w)));
+            self.dirty.store(true, Ordering::Release);
         }
     }
 }

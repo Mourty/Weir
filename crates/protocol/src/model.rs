@@ -846,7 +846,7 @@ impl Strip {
         fix(self.gate.normalize(), "had gate settings out of range");
         fix(
             self.denoise.normalize(),
-            "had a noise suppression amount out of range",
+            "had a noise suppression threshold out of range",
         );
         fix(
             self.compressor.normalize(),
@@ -1817,7 +1817,8 @@ mod tests {
         use super::*;
         use crate::fx::{Denoise, Suppressor};
         // Older Weir wrote noise suppression only when it was not at its
-        // default, and never named a suppressor.
+        // default, and never named a suppressor. Its old `amount` field is
+        // ignored; the threshold takes its new default.
         let silent: Strip = serde_json::from_value(serde_json::json!({
             "id": 1, "name": "Mic", "kind": "hardware", "layout": "mono",
         }))
@@ -1831,6 +1832,7 @@ mod tests {
         .unwrap();
         assert_eq!(on.denoise.suppressor, Suppressor::Rnnoise2017);
         assert!(on.denoise.enabled);
+        assert_eq!(on.denoise.threshold, 0.5);
         // And saved again, they read back the same.
         for s in [silent, on] {
             let back: Strip = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();

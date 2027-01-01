@@ -965,30 +965,13 @@ mod tests {
     fn denoise_output_lines_up_with_its_input() {
         for suppressor in Suppressor::ALL {
             let late = suppressor.delay_frames() * 480;
-            // With the amount at zero the suppressor outputs its delayed copy
-            // of the original, which must be exactly the input that late.
+            // At threshold zero the gate never closes, so what the
+            // suppressor makes of a voice comes out just as late as the
+            // strip's stated latency.
             let (input, output) = through_denoise(
                 Denoise {
                     enabled: true,
-                    amount: 0.0,
-                    suppressor,
-                },
-                60,
-            );
-            for k in 4000..output.len() {
-                assert!(
-                    (output[k] - input[k - late]).abs() < 1e-5,
-                    "{suppressor:?}, sample {k}: {} vs {}",
-                    output[k],
-                    input[k - late]
-                );
-            }
-            // And what the suppressor makes of a voice comes just as late,
-            // or mixing the two would comb filter.
-            let (input, output) = through_denoise(
-                Denoise {
-                    enabled: true,
-                    amount: 1.0,
+                    threshold: 0.0,
                     suppressor,
                 },
                 300,
@@ -1018,7 +1001,7 @@ mod tests {
         let (input, output) = through_denoise(
             Denoise {
                 enabled: true,
-                amount: 1.0,
+                threshold: 0.0,
                 suppressor: Suppressor::Rnnoise2017,
             },
             100,
@@ -1055,7 +1038,7 @@ mod tests {
             let mut st = mic_only();
             st.strips[0].denoise = Denoise {
                 enabled: true,
-                amount: 1.0,
+                threshold: 0.5,
                 suppressor,
             };
             let params = build_rt_params(&st, SoloMode::Exclusive, &NoPorts, None);
@@ -1095,7 +1078,7 @@ mod tests {
             let (input, output) = through_denoise(
                 Denoise {
                     enabled: true,
-                    amount: 1.0,
+                    threshold: 0.0,
                     suppressor,
                 },
                 300,
@@ -1114,6 +1097,7 @@ mod tests {
     fn changing_suppressor_fades_without_a_click() {
         let mut st = mic_only();
         st.strips[0].denoise.enabled = true;
+        st.strips[0].denoise.threshold = 0.0;
         let mut params = build_rt_params(&st, SoloMode::Exclusive, &NoPorts, None);
         let mut rig = Rig::new(&st, 256);
         let (mut phase, mut seed) = (0.0, 9);

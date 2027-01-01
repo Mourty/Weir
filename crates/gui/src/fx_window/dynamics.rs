@@ -23,10 +23,16 @@ impl FxWindow {
             "off".to_string()
         } else if rate != 0 && rate != Denoise::SAMPLE_RATE {
             format!("not running at {rate} Hz")
+        } else if d.suppressor.uses_threshold() {
+            format!(
+                "{:.0}% threshold · {} · adds {} ms",
+                d.threshold * 100.0,
+                d.suppressor.label(),
+                d.suppressor.delay_frames() * 10
+            )
         } else {
             format!(
-                "{:.0}% · {} · adds {} ms",
-                d.amount * 100.0,
+                "{} · adds {} ms",
                 d.suppressor.label(),
                 d.suppressor.delay_frames() * 10
             )
@@ -59,22 +65,23 @@ impl FxWindow {
                 });
             }
             ui.add_space(2.0);
-            let mut pct = d.amount * 100.0;
-            ui.add_enabled_ui(d.enabled, |ui| {
+            let mut pct = d.threshold * 100.0;
+            ui.add_enabled_ui(d.enabled && d.suppressor.uses_threshold(), |ui| {
                 if ui
                     .add(
                         egui::Slider::new(&mut pct, 0.0..=100.0)
-                            .text("amount")
+                            .text("threshold")
                             .suffix(" %")
                             .fixed_decimals(0),
                     )
                     .on_hover_text(
-                        "How much of the suppressed signal to use. Lower values mix some of \
-                         the original back in, which sounds more natural but leaves more noise.",
+                        "Speech detection threshold. Frames whose speech probability is below \
+                         this are silenced; lower values let more quiet speech through. \
+                         RNNoise uses its network's speech detector; WebRTC ignores this.",
                     )
                     .changed()
                 {
-                    d.amount = pct / 100.0;
+                    d.threshold = pct / 100.0;
                 }
             });
             if d.enabled && rate != 0 && rate != Denoise::SAMPLE_RATE {

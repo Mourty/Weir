@@ -427,10 +427,11 @@ impl Gate {
 pub struct Denoise {
     /// Whether noise suppression works on the strip.
     pub enabled: bool,
-    /// From 0 to 1; default 1, full suppression. Lower values mix some of
-    /// the original back in, which sounds more natural at the cost of
-    /// leaving some noise.
-    pub amount: f32,
+    /// Speech probability below which a frame is gated to silence, from 0
+    /// to 1; default 0.5. The RNNoise suppressors use their network's
+    /// speech probability; WebRTC has none and ignores this. At 0 every
+    /// frame is kept.
+    pub threshold: f32,
     /// Which suppressor does the work. New strips get `rnnoise_2024`. Left
     /// out, it means `rnnoise_2017`: settings saved before there was a
     /// choice had only that one, and they keep it.
@@ -442,7 +443,7 @@ impl Default for Denoise {
     fn default() -> Self {
         Self {
             enabled: false,
-            amount: 1.0,
+            threshold: 0.5,
             suppressor: Suppressor::default(),
         }
     }
@@ -454,12 +455,12 @@ impl Denoise {
     pub const SAMPLE_RATE: u32 = 48_000;
 
     /// What a strip or scene saved without noise suppression settings
-    /// means: off, at full amount, with the suppressor every strip had
-    /// before there was a choice. Strips and scenes leave these settings
-    /// out when they are exactly this, as they did before.
+    /// means: off, at the default threshold, with the suppressor every
+    /// strip had before there was a choice. Strips and scenes leave these
+    /// settings out when they are exactly this, as they did before.
     pub const UNWRITTEN: Self = Self {
         enabled: false,
-        amount: 1.0,
+        threshold: 0.5,
         suppressor: Suppressor::Rnnoise2017,
     };
 
@@ -479,10 +480,10 @@ impl Denoise {
         *self == Self::default()
     }
 
-    /// Bring the amount into range. Returns whether it changed.
+    /// Bring the threshold into range. Returns whether it changed.
     pub fn normalize(&mut self) -> bool {
         let before = *self;
-        self.amount = finite_or(self.amount, 1.0).clamp(0.0, 1.0);
+        self.threshold = finite_or(self.threshold, 0.5).clamp(0.0, 1.0);
         *self != before
     }
 }
@@ -535,6 +536,12 @@ impl Suppressor {
             Self::Rnnoise2017 => "RNNoise 2017",
             Self::Webrtc => "WebRTC",
         }
+    }
+
+    /// Whether this suppressor has a speech detector for the noise
+    /// suppression threshold: the RNNoise suppressors do, WebRTC does not.
+    pub const fn uses_threshold(self) -> bool {
+        !matches!(self, Self::Webrtc)
     }
 
     /// How much later the strip's sound comes out with it on, in 10 ms

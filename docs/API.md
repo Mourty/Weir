@@ -542,7 +542,7 @@ Effects change the same way, each with only the fields you give:
 
 ```sh
 weirctl raw set_strip '{"id": "Mic", "denoise": {"enabled": true}}'
-weirctl raw set_strip '{"id": "Mic", "denoise": {"suppressor": "webrtc", "amount": 0.8}}'
+weirctl raw set_strip '{"id": "Mic", "denoise": {"suppressor": "webrtc", "threshold": 0.6}}'
 weirctl raw set_strip '{"id": "Mic", "gate": {"enabled": true, "threshold_db": -40}}'
 weirctl raw set_strip '{"id": "Mic", "compressor": {"enabled": true, "threshold_db": -20, "ratio": 3}}'
 weirctl raw set_strip '{"id": "Mic", "eq": {"enabled": true, "bands": [{"kind": "high_pass", "freq_hz": 80, "q": 0.707}]}}'
@@ -2678,7 +2678,7 @@ through unchanged.
 | Field | Default | |
 |---|---|---|
 | `enabled` | `false` | |
-| `amount` | `1` | How much of the cleaned sound to use, 0 to 1. Lower mixes some of the original back in, which sounds more natural and leaves more noise. |
+| `threshold` | `0.5` | Speech probability below which a frame is silenced, 0 to 1. Lower lets quiet speech through; higher mutes more aggressively. RNNoise uses its network's speech detector; WebRTC ignores it. At 0 every frame is kept. |
 | `suppressor` | see below | Which suppressor does the work: `rnnoise_2024`, `rnnoise_2017` or `webrtc`. |
 
 The suppressors:
@@ -2693,7 +2693,7 @@ A new strip gets `rnnoise_2024`. A `denoise` object without `suppressor`,
 and a strip or scene without `denoise` at all, mean `rnnoise_2017`: that is
 how Weir 1.4 and earlier wrote them, and their strips keep the suppressor
 they had. So Weir leaves `denoise` out of a strip only when it is off, at
-full amount, with `rnnoise_2017`.
+the default threshold, with `rnnoise_2017`.
 
 ### Gate
 

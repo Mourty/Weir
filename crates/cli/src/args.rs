@@ -450,9 +450,9 @@ pub struct StripArgs {
     /// Noise suppression on or off.
     #[arg(long)]
     pub denoise: Option<String>,
-    /// How much noise suppression to apply, 0 to 100 percent.
+    /// Speech detection threshold, 0 to 100 percent.
     #[arg(long)]
-    pub denoise_amount: Option<f32>,
+    pub denoise_threshold: Option<f32>,
     /// Which noise suppressor: rnnoise-2024 (the strongest, and new
     /// strips' default), rnnoise-2017 (what strips had before there was a
     /// choice) or webrtc (the lightest).

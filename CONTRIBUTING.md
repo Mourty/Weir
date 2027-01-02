@@ -1,21 +1,36 @@
 # Contributing to Weir
 
-Thank you for helping. Bug reports, testing on real hardware and code are
-all welcome.
+Weir is open source, but it is not open to outside code. Changes to it
+come from its maintainer and from people the maintainer invites. Pull
+requests from anyone else are closed without review, whatever they
+contain, so please don't spend your time on one.
 
-**Reporting a bug.** Say what you did, what you expected and what happened
-instead. **Report a problem…** in Weir's About window opens a new report
-with the details one needs filled in: Weir's version, your system,
-PipeWire's version and the latest problems Weir noticed. **Copy details
-for a bug report** there copies the same. When Weir crashed, its crash
-window has **Report on GitHub**, which fills in a crash report; every
-report is also kept in `~/.local/state/weir/crash.log`. If the daemon
-stopped, the window's **Copy the message** button copies what it said;
-the whole log is in `~/.local/state/weir/daemon.log`, or `journalctl
---user -u weir` if it runs as a service. Weir has mostly been developed against a headless
-PipeWire, so reports from real sound cards, USB headsets and unusual
-setups are especially useful.
+What is welcome, and matters a lot:
 
+* **Bug reports.** Say what you did, what you expected and what happened
+  instead. **Report a problem…** in Weir's About window opens a new report
+  with the details one needs filled in: Weir's version, your system,
+  PipeWire's version and the latest problems Weir noticed. **Copy details
+  for a bug report** there copies the same. When Weir crashed, its crash
+  window has **Report on GitHub**, which fills in a crash report; every
+  report is also kept in `~/.local/state/weir/crash.log`. If the daemon
+  stopped, the window's **Copy the message** button copies what it said;
+  the whole log is in `~/.local/state/weir/daemon.log`, or `journalctl
+  --user -u weir` if it runs as a service.
+* **Ideas.** Open an issue with **An idea** and say what you are trying to
+  get done. Ideas from issues have shaped a good part of Weir, such as
+  the limiter on strips, rules made from apps heard before, and choosing
+  where everything else plays.
+* **Reports from real hardware.** Weir has mostly been developed against
+  a headless PipeWire, so how it does with your sound card, USB headset or
+  unusual setup, good or bad, is especially useful.
+
+Weir's [license](LICENSE) lets anyone change it and share their own
+version under the same license, so forks are fine; they are just not
+merged back.
+
+The rest of this file is how Weir is built, tested and released, for
+invited contributors, for forks, and for the curious.
 [How Weir works](docs/ARCHITECTURE.md) is the map of the code; read it
 before a larger change.
 
@@ -33,7 +48,7 @@ cargo build --workspace          # debug builds of everything
 make                             # release builds, as installed
 ```
 
-## Before sending a change
+## Before a change goes in
 
 All four must pass:
 
@@ -373,7 +388,7 @@ ssh-keygen -t ed25519 -N "" -C "Weir AUR releases" -f weir-aur
 both files once they are pasted in. Without the secret, the workflow
 still builds the Arch package but skips the AUR, with a warning.
 
-By contributing you agree that your work is released under the
+Work by invited contributors is released under the
 [GNU General Public License](LICENSE), version 3 or any later version, like
 the rest of Weir. Work on the examples in `examples/` is released under the
 [MIT license](examples/LICENSE), like the rest of that folder.

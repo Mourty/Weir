@@ -2,6 +2,10 @@ name: An idea
 description: Something Weir could do, or do better.
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you: ideas are welcome and read. Weir takes ideas, not code, so describe what you would like rather than sending a pull request.
   - type: textarea
     id: idea
     attributes:

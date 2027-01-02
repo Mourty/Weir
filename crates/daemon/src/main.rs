@@ -404,6 +404,7 @@ async fn start_tray(
     {
         Ok(h) => {
             info!("tray icon started");
+            h.update(|t| t.spawned()).await;
             Some(h)
         }
         Err(e) => {

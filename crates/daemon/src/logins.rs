@@ -48,6 +48,12 @@ pub fn tray_went_away() {
     TRAY_GONE.store(true, Ordering::Release);
 }
 
+/// Whether the desktop's tray went away and has not come back.
+#[cfg(test)]
+pub(crate) fn tray_gone() -> bool {
+    TRAY_GONE.load(Ordering::Acquire)
+}
+
 /// A new desktop login of this user, as logind told of it.
 #[derive(Debug, Clone, Copy)]
 pub struct Login {

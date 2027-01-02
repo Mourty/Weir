@@ -8,8 +8,9 @@
 //! The tray talks to the rest of the daemon through a channel. Menu callbacks
 //! run on the tray's own task, so they must not touch the mixer directly.
 
-use ksni::menu::{RadioGroup, RadioItem, StandardItem, SubMenu};
-use ksni::{Icon, MenuItem, OfflineReason, Status, ToolTip, Tray};
+use ksni::menu::{RadioGroup, RadioItem, StandardItem, Submenu};
+use ksni::{Icon, MenuItem, Status, ToolTip, Tray};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::OnceLock;
 use tokio::sync::mpsc::UnboundedSender;
 use tracing::{debug, info};
@@ -58,7 +59,19 @@ pub struct MixerTray {
     pub can_record: bool,
     /// Whether Weir is in safe mode.
     pub safe_mode: bool,
+    /// Whether the desktop's tray shows the icon, as far as ksni has said
+    /// ([`SHOWING_UNKNOWN`], [`SHOWING`], [`NOT_SHOWING`]). ksni tells only
+    /// of changes, so a tray that was there from the start is known only
+    /// once the spawn returns ([`Self::spawned`]).
+    showing: AtomicU8,
 }
+
+/// Not yet known whether the desktop's tray shows the icon.
+const SHOWING_UNKNOWN: u8 = 0;
+/// The desktop's tray shows the icon.
+const SHOWING: u8 = 1;
+/// There is no tray to show it: not there yet, or gone.
+const NOT_SHOWING: u8 = 2;
 
 impl MixerTray {
     /// A tray that sends what the user picks down `tx`.
@@ -73,7 +86,19 @@ impl MixerTray {
             recording: None,
             can_record: false,
             safe_mode: false,
+            showing: AtomicU8::new(SHOWING_UNKNOWN),
         }
+    }
+
+    /// The tray is running. If ksni said nothing of the desktop's tray
+    /// while starting, the icon is shown.
+    pub fn spawned(&self) {
+        let _ = self.showing.compare_exchange(
+            SHOWING_UNKNOWN,
+            SHOWING,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
     }
 
     fn send(&self, command: TrayCommand) {
@@ -144,18 +169,20 @@ impl Tray for MixerTray {
     /// The desktop has no tray right now: at login before the panel is up,
     /// or while the panel restarts. Keep waiting rather than give up, so
     /// the icon shows up with the panel.
-    fn watcher_offline(&self, reason: OfflineReason) -> bool {
+    fn tray_unavailable(&self, reason: ksni::Error) -> bool {
         info!("waiting for the desktop's tray to appear");
         debug!("tray unavailable: {reason:?}");
-        // It was there and has gone, rather than not there yet.
-        if matches!(reason, OfflineReason::No) {
+        // It was there and has gone, rather than not there yet: ksni gives
+        // the same reason for both, so tell them apart by what came before.
+        if self.showing.swap(NOT_SHOWING, Ordering::AcqRel) == SHOWING {
             crate::logins::tray_went_away();
         }
         true
     }
 
-    fn watcher_online(&self) {
+    fn tray_available(&self) {
         info!("the desktop's tray is there; showing the tray icon");
+        self.showing.store(SHOWING, Ordering::Release);
         crate::logins::tray_appeared();
     }
 
@@ -178,7 +205,7 @@ impl Tray for MixerTray {
     }
 
     /// Left click opens the mixer, which is what people expect.
-    fn activate(&mut self, _x: i32, _y: i32) {
+    fn activate(&mut self, _x: i32, _y: i32, _xdg_token: Option<String>) {
         self.send(TrayCommand::Show);
     }
 
@@ -191,7 +218,7 @@ impl Tray for MixerTray {
             StandardItem {
                 label: "Show the mixer".into(),
                 icon_data: menu_icon().to_vec(),
-                activate: Box::new(|this: &mut Self| this.send(TrayCommand::Show)),
+                activate: Box::new(|this: &mut Self, _| this.send(TrayCommand::Show)),
                 ..Default::default()
             }
             .into(),
@@ -200,11 +227,11 @@ impl Tray for MixerTray {
         .into_iter()
         .chain(self.recording_items())
         .chain([
-            SubMenu {
+            Submenu {
                 label: "When Weir starts".into(),
                 submenu: vec![RadioGroup {
                     selected,
-                    select: Box::new(|this: &mut Self, index| {
+                    select: Box::new(|this: &mut Self, index, _| {
                         if let Some(mode) = Startup::ALL.get(index) {
                             this.startup = *mode;
                             this.send(TrayCommand::SetStartup(*mode));
@@ -226,7 +253,7 @@ impl Tray for MixerTray {
             StandardItem {
                 label: "Restart Weir".into(),
                 icon_name: "view-refresh-symbolic".into(),
-                activate: Box::new(|this: &mut Self| {
+                activate: Box::new(|this: &mut Self, _| {
                     this.send(TrayCommand::Restart {
                         window: false,
                         safe: false,
@@ -239,7 +266,7 @@ impl Tray for MixerTray {
             StandardItem {
                 label: "Quit Weir".into(),
                 icon_name: "application-exit-symbolic".into(),
-                activate: Box::new(|this: &mut Self| this.send(TrayCommand::Exit)),
+                activate: Box::new(|this: &mut Self, _| this.send(TrayCommand::Exit)),
                 ..Default::default()
             }
             .into(),
@@ -255,14 +282,14 @@ impl MixerTray {
         if self.safe_mode {
             StandardItem {
                 label: "Leave safe mode".into(),
-                activate: Box::new(|this: &mut Self| this.send(TrayCommand::LeaveSafeMode)),
+                activate: Box::new(|this: &mut Self, _| this.send(TrayCommand::LeaveSafeMode)),
                 ..Default::default()
             }
             .into()
         } else {
             StandardItem {
                 label: "Restart in safe mode".into(),
-                activate: Box::new(|this: &mut Self| {
+                activate: Box::new(|this: &mut Self, _| {
                     this.send(TrayCommand::Restart {
                         window: true,
                         safe: true,
@@ -289,7 +316,7 @@ impl MixerTray {
                 StandardItem {
                     label: "Stop recording".into(),
                     icon_name: "media-playback-stop-symbolic".into(),
-                    activate: Box::new(|this: &mut Self| this.send(TrayCommand::StopRecording)),
+                    activate: Box::new(|this: &mut Self, _| this.send(TrayCommand::StopRecording)),
                     ..Default::default()
                 }
                 .into(),
@@ -297,7 +324,7 @@ impl MixerTray {
             None if self.can_record => vec![StandardItem {
                 label: "Start recording".into(),
                 icon_data: record_icon().to_vec(),
-                activate: Box::new(|this: &mut Self| this.send(TrayCommand::StartRecording)),
+                activate: Box::new(|this: &mut Self, _| this.send(TrayCommand::StartRecording)),
                 ..Default::default()
             }
             .into()],
@@ -306,7 +333,7 @@ impl MixerTray {
         items.push(
             StandardItem {
                 label: "Open the recorder".into(),
-                activate: Box::new(|this: &mut Self| this.send(TrayCommand::ShowRecorder)),
+                activate: Box::new(|this: &mut Self, _| this.send(TrayCommand::ShowRecorder)),
                 ..Default::default()
             }
             .into(),
@@ -535,6 +562,29 @@ fn shrink(rgba: &[u8], side: usize, size: i32) -> Icon {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_tray_that_was_showing_can_go_away() {
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let tray = || MixerTray::new(tx.clone(), Startup::ALL[0], TrayIcon::Color);
+        // Started before the panel: no tray yet, which is not a tray gone.
+        let t = tray();
+        t.tray_unavailable(ksni::Error::NoWatcher);
+        t.spawned();
+        assert!(!crate::logins::tray_gone());
+        // The panel comes up, then goes as at a logout.
+        t.tray_available();
+        t.tray_unavailable(ksni::Error::NoWatcher);
+        assert!(crate::logins::tray_gone());
+        // Shown from the start, then gone; back again clears it.
+        crate::logins::tray_appeared();
+        let t = tray();
+        t.spawned();
+        t.tray_unavailable(ksni::Error::NoHost);
+        assert!(crate::logins::tray_gone());
+        t.tray_available();
+        assert!(!crate::logins::tray_gone());
+    }
 
     #[test]
     fn the_menu_gets_weirs_icon_as_a_small_png() {

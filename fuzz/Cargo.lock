@@ -2525,7 +2525,7 @@ dependencies = [
 
 [[package]]
 name = "weir-daemon"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "anyhow",
  "ashpd",
@@ -2554,7 +2554,7 @@ dependencies = [
 
 [[package]]
 name = "weir-engine"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "arc-swap",
  "libspa",
@@ -2585,7 +2585,7 @@ dependencies = [
 
 [[package]]
 name = "weir-protocol"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "dirs",
  "libc",
@@ -2596,7 +2596,7 @@ dependencies = [
 
 [[package]]
 name = "weir-record"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "flacenc",
  "mp3lame-encoder",
@@ -2609,7 +2609,7 @@ dependencies = [
 
 [[package]]
 name = "weir-rnnoise"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "cc",
 ]

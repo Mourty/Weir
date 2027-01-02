@@ -972,6 +972,7 @@ mod tests {
                     enabled: true,
                     amount: 0.0,
                     suppressor,
+                    voice_gate: VoiceGate::OFF,
                 },
                 60,
             );
@@ -990,6 +991,7 @@ mod tests {
                     enabled: true,
                     amount: 1.0,
                     suppressor,
+                    voice_gate: VoiceGate::OFF,
                 },
                 300,
             );
@@ -1020,6 +1022,7 @@ mod tests {
                 enabled: true,
                 amount: 1.0,
                 suppressor: Suppressor::Rnnoise2017,
+                voice_gate: VoiceGate::OFF,
             },
             100,
         );
@@ -1057,6 +1060,7 @@ mod tests {
                 enabled: true,
                 amount: 1.0,
                 suppressor,
+                voice_gate: VoiceGate::OFF,
             };
             let params = build_rt_params(&st, SoloMode::Exclusive, &NoPorts, None);
             let mut rig = Rig::new(&st, 480);
@@ -1097,6 +1101,7 @@ mod tests {
                     enabled: true,
                     amount: 1.0,
                     suppressor,
+                    voice_gate: VoiceGate::OFF,
                 },
                 300,
             );
@@ -1186,6 +1191,7 @@ mod tests {
     fn denoise_allocates_nothing_on_the_real_time_thread() {
         let mut st = mic_only();
         st.strips[0].denoise.enabled = true;
+        st.strips[0].denoise.voice_gate.enabled = true;
         let mut params = build_rt_params(&st, SoloMode::Exclusive, &NoPorts, None);
         let mut rig = Rig::new(&st, 256);
         let (mut phase, mut seed) = (0.0, 5);
@@ -1209,6 +1215,148 @@ mod tests {
             allocations += ALLOCATIONS.with(|a| a.get());
         }
         assert_eq!(allocations, 0);
+    }
+
+    /// [`voice`], with keyboard clicks in its pauses: loud, short, and no
+    /// voice at all.
+    fn voice_and_clicks(buf: &mut [f32], start: usize, phase: &mut f32, seed: &mut u32) {
+        voice(buf, start, phase, seed);
+        for (k, v) in buf.iter_mut().enumerate() {
+            let n = start + k;
+            let t = n as f32 / 48_000.0;
+            // In the breath between phrases, a click every 100 ms: 8 ms of
+            // a decaying burst of noise, as a key makes.
+            let at = n % 4800;
+            if t % 2.0 >= 1.62 && t % 2.0 < 1.98 && at < 384 {
+                // Its noise depends on the sample alone, so any block size
+                // gives the same signal.
+                let mut h = (n as u32).wrapping_mul(0x9E37_79B9);
+                h ^= h >> 15;
+                h = h.wrapping_mul(0x85EB_CA6B);
+                h ^= h >> 13;
+                let white = (h >> 8) as f32 / (1u32 << 24) as f32 - 0.5;
+                *v += 0.6 * white * (-(at as f32) / 80.0).exp();
+            }
+        }
+    }
+
+    /// Run [`voice_and_clicks`] through a strip with noise suppression and
+    /// `gate`, in blocks of `block` samples, giving back what came out.
+    fn through_voice_gate(suppressor: Suppressor, gate: VoiceGate, block: usize) -> Vec<f32> {
+        let mut st = mic_only();
+        st.strips[0].denoise = Denoise {
+            enabled: true,
+            amount: 1.0,
+            suppressor,
+            voice_gate: gate,
+        };
+        let params = build_rt_params(&st, SoloMode::Exclusive, &NoPorts, None);
+        let mut rig = Rig::new(&st, block);
+        let (mut phase, mut seed) = (0.0, 7);
+        let mut output = Vec::new();
+        for i in 0..(8 * 48_000 / block) {
+            voice_and_clicks(&mut rig.inputs[0][0], i * block, &mut phase, &mut seed);
+            rig.run(&params, 480);
+            output.extend_from_slice(&rig.outputs[0][0][..block]);
+        }
+        output
+    }
+
+    /// The loudest of `out` in the stretches of each 2 s where `pick` says
+    /// so, after the first 2 s, in dB.
+    fn peak_where(out: &[f32], pick: impl Fn(f32) -> bool) -> f32 {
+        let peak = out
+            .iter()
+            .enumerate()
+            .skip(96_000)
+            .filter(|(k, _)| pick(*k as f32 / 48_000.0 % 2.0))
+            .fold(0.0f32, |m, (_, v)| m.max(v.abs()));
+        linear_to_db(peak)
+    }
+
+    #[test]
+    fn the_voice_gate_shuts_out_clicks_and_keeps_the_voice() {
+        let on = VoiceGate {
+            enabled: true,
+            ..VoiceGate::OFF
+        };
+        // Quick to close: 50 ms of hold, and a 20 ms release.
+        let quick = VoiceGate {
+            hold_ms: 50.0,
+            release_ms: 20.0,
+            ..on
+        };
+        for suppressor in [Suppressor::Rnnoise2024, Suppressor::Rnnoise2017] {
+            // Blocks of 256 cross the suppressors' 10 ms frames mid-block.
+            let open = through_voice_gate(suppressor, VoiceGate::OFF, 256);
+            let gated = through_voice_gate(suppressor, on, 256);
+            let shut = through_voice_gate(suppressor, quick, 256);
+            // From 1.8 s into each pause, neither suppressor takes any click
+            // for a voice (the surest says 0.14), so the quick gate has
+            // closed all the way by 1.92 s, and the default one, with its
+            // 150 ms hold, by 1.94 s. RNNoise 2017 leaves the clicks loud
+            // there; 2024 takes most out itself.
+            let late = |t: f32| (1.94..1.98).contains(&t);
+            if suppressor == Suppressor::Rnnoise2017 {
+                assert!(peak_where(&open, late) > -60.0, "no clicks to test with");
+            }
+            let left = peak_where(&gated, late);
+            assert!(left < -90.0, "{suppressor:?}: {left} dB left");
+            let left = peak_where(&shut, |t| (1.92..1.98).contains(&t));
+            assert!(left < -99.0, "{suppressor:?}: {left} dB left");
+            // In the phrases the voice is as it was: the gate holds open
+            // between syllables.
+            let phrases = |t: f32| (0.2..1.5).contains(&t);
+            for out in [&gated, &shut] {
+                let (a, b) = (peak_where(&open, phrases), peak_where(out, phrases));
+                assert!((a - b).abs() < 0.5, "{suppressor:?}: {a} vs {b}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_voice_gate_does_the_same_at_any_block_size() {
+        let on = VoiceGate {
+            enabled: true,
+            ..VoiceGate::OFF
+        };
+        let whole = through_voice_gate(Suppressor::Rnnoise2024, on, 480);
+        for block in [100, 256, 1024] {
+            let other = through_voice_gate(Suppressor::Rnnoise2024, on, block);
+            // Past the start, where the mixer's own fades differ a little
+            // with the block size.
+            let worst = whole[96_000..]
+                .iter()
+                .zip(&other[96_000..])
+                .fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+            assert!(worst < 1e-4, "blocks of {block}: {worst}");
+        }
+    }
+
+    #[test]
+    fn the_voice_gate_opens_and_closes_without_a_click() {
+        let on = VoiceGate {
+            enabled: true,
+            ..VoiceGate::OFF
+        };
+        let open = through_voice_gate(Suppressor::Rnnoise2024, VoiceGate::OFF, 256);
+        let gated = through_voice_gate(Suppressor::Rnnoise2024, on, 256);
+        // The biggest step from one sample to the next is no bigger than
+        // the voice's own: the gate's gain moves smoothly.
+        let step = |x: &[f32]| x.windows(2).fold(0.0f32, |m, w| m.max((w[1] - w[0]).abs()));
+        assert!(step(&gated[96_000..]) <= step(&open[96_000..]) * 1.01);
+    }
+
+    #[test]
+    fn the_voice_gate_leaves_webrtc_as_it_was() {
+        let on = VoiceGate {
+            enabled: true,
+            threshold: 1.0,
+            ..VoiceGate::OFF
+        };
+        let open = through_voice_gate(Suppressor::Webrtc, VoiceGate::OFF, 480);
+        let gated = through_voice_gate(Suppressor::Webrtc, on, 480);
+        assert_eq!(open, gated);
     }
 
     #[test]

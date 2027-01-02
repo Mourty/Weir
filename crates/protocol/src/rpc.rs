@@ -493,6 +493,9 @@ pub struct DenoisePatch {
     /// See [`Denoise::suppressor`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suppressor: Option<Suppressor>,
+    /// The voice gate's settings; see [`VoiceGate`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_gate: Option<VoiceGatePatch>,
 }
 
 impl DenoisePatch {
@@ -501,6 +504,9 @@ impl DenoisePatch {
         switch(&mut denoise.enabled, self.enabled);
         set(&mut denoise.amount, self.amount);
         set(&mut denoise.suppressor, self.suppressor);
+        if let Some(v) = &self.voice_gate {
+            v.apply(&mut denoise.voice_gate);
+        }
         denoise.normalize();
     }
 }
@@ -512,6 +518,57 @@ impl From<Denoise> for DenoisePatch {
             enabled: Some(Flag::Set(denoise.enabled)),
             amount: Some(denoise.amount),
             suppressor: Some(denoise.suppressor),
+            voice_gate: Some(denoise.voice_gate.into()),
+        }
+    }
+}
+
+/// Partial update of a voice gate. Absent fields are left unchanged; see
+/// [`VoiceGate`] for what each one does and its range.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct VoiceGatePatch {
+    /// See [`VoiceGate::enabled`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<Flag>,
+    /// See [`VoiceGate::threshold`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threshold: Option<f32>,
+    /// See [`VoiceGate::range_db`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range_db: Option<f32>,
+    /// See [`VoiceGate::attack_ms`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attack_ms: Option<f32>,
+    /// See [`VoiceGate::hold_ms`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold_ms: Option<f32>,
+    /// See [`VoiceGate::release_ms`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_ms: Option<f32>,
+}
+
+impl VoiceGatePatch {
+    /// Change `gate` as this says, then bring it into range.
+    pub fn apply(&self, gate: &mut VoiceGate) {
+        switch(&mut gate.enabled, self.enabled);
+        set(&mut gate.threshold, self.threshold);
+        set(&mut gate.range_db, self.range_db);
+        set(&mut gate.attack_ms, self.attack_ms);
+        set(&mut gate.hold_ms, self.hold_ms);
+        set(&mut gate.release_ms, self.release_ms);
+        gate.normalize();
+    }
+}
+
+impl From<VoiceGate> for VoiceGatePatch {
+    fn from(gate: VoiceGate) -> Self {
+        Self {
+            enabled: Some(Flag::Set(gate.enabled)),
+            threshold: Some(gate.threshold),
+            range_db: Some(gate.range_db),
+            attack_ms: Some(gate.attack_ms),
+            hold_ms: Some(gate.hold_ms),
+            release_ms: Some(gate.release_ms),
         }
     }
 }

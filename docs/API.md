@@ -292,7 +292,7 @@ Returns `{"protocol_version", "daemon_version", "capabilities"}`:
 {
   "protocol_version": 1,
   "daemon_version": "1.0.0",
-  "capabilities": ["meters", "apps", "eq", "gate", "denoise", "compressor", "ducking",
+  "capabilities": ["meters", "apps", "eq", "gate", "denoise", "voice_gate", "compressor", "ducking",
                    "limiter", "bus_delay", "sends", "upmix", "downmix", "spectrum", "history",
                    "scenes", "setups", "app_rules", "seen_apps", "system_volumes",
                    "system_defaults", "set_system_volume", "external_effects", "hotkeys", "toggle", "deltas", "names",
@@ -543,6 +543,7 @@ Effects change the same way, each with only the fields you give:
 ```sh
 weirctl raw set_strip '{"id": "Mic", "denoise": {"enabled": true}}'
 weirctl raw set_strip '{"id": "Mic", "denoise": {"suppressor": "webrtc", "amount": 0.8}}'
+weirctl raw set_strip '{"id": "Mic", "denoise": {"voice_gate": {"enabled": true, "threshold": 0.6}}}'
 weirctl raw set_strip '{"id": "Mic", "gate": {"enabled": true, "threshold_db": -40}}'
 weirctl raw set_strip '{"id": "Mic", "compressor": {"enabled": true, "threshold_db": -20, "ratio": 3}}'
 weirctl raw set_strip '{"id": "Mic", "eq": {"enabled": true, "bands": [{"kind": "high_pass", "freq_hz": 80, "q": 0.707}]}}'
@@ -2680,6 +2681,7 @@ through unchanged.
 | `enabled` | `false` | |
 | `amount` | `1` | How much of the cleaned sound to use, 0 to 1. Lower mixes some of the original back in, which sounds more natural and leaves more noise. |
 | `suppressor` | see below | Which suppressor does the work: `rnnoise_2024`, `rnnoise_2017` or `webrtc`. |
+| `voice_gate` | off | The voice gate, below. Left out while it is at its defaults. |
 
 The suppressors:
 
@@ -2693,7 +2695,29 @@ A new strip gets `rnnoise_2024`. A `denoise` object without `suppressor`,
 and a strip or scene without `denoise` at all, mean `rnnoise_2017`: that is
 how Weir 1.4 and earlier wrote them, and their strips keep the suppressor
 they had. So Weir leaves `denoise` out of a strip only when it is off, at
-full amount, with `rnnoise_2017`.
+full amount, with `rnnoise_2017` and no voice gate.
+
+The voice gate turns the strip down whenever the suppressor does not hear a
+voice, such as keyboard clicks and breaths between words. Unlike the noise
+gate, which goes by level, it goes by the suppressor's certainty that it
+hears a voice, from 0 to 1, judged every 10 ms. It closes once that falls
+0.1 below the threshold, so a voice hovering around it does not make it
+flutter. Only the RNNoise suppressors can tell; with `webrtc` it stays
+open. A patch changes only the fields it gives, as with the others:
+
+| Field | Default | |
+|---|---|---|
+| `enabled` | `false` | |
+| `threshold` | `0.5` | It opens when the suppressor is at least this sure it hears a voice, 0 to 1. |
+| `range_db` | `-90` | How far it turns the strip down while closed, -90 (silence) to 0 dB. |
+| `attack_ms` | `2` | How quickly it opens, 0.1 to 100 ms. |
+| `hold_ms` | `150` | How long it stays open after the voice stops, 0 to 2000 ms. |
+| `release_ms` | `100` | How gradually it closes after that, 5 to 3000 ms. |
+
+```sh
+weirctl raw set_strip '{"id": "Mic", "denoise": {"voice_gate": {"enabled": true}}}'
+weirctl raw set_strip '{"id": "Mic", "denoise": {"voice_gate": {"threshold": 0.7, "hold_ms": 250}}}'
+```
 
 ### Gate
 
@@ -3010,7 +3034,8 @@ at 48000 Hz is 21 ms of delay.
   "compressors": {"1": {"level_db": -14.0, "reduction_db": -6.5}},
   "ducking": {"2": -11.8},
   "limiters": {"3": 0.0},
-  "strip_limiters": {"2": -3.5}
+  "strip_limiters": {"2": -3.5},
+  "voices": {"1": {"voice": 0.92, "reduction_db": 0.0}}
 }
 ```
 
@@ -3026,8 +3051,9 @@ scale, per channel, with -100 for silence.
 | `ducking` | Strips with ducking on: the most it turned the strip down, in dB (0 or less). |
 | `limiters` | Buses with their limiter on: the most it turned the bus down. |
 | `strip_limiters` | Strips with their limiter on: the most it turned the strip down. |
+| `voices` | Strips with noise suppression on, using an RNNoise suppressor, whether their voice gate is on or not: how sure the suppressor was that it heard a voice (`voice`, 0 to 1, the most since the previous message), and how far the voice gate is turning the strip down right now (`reduction_db`: 0 while open or off, -100 when closed all the way). |
 
-The last five are left out when empty.
+The last six are left out when empty.
 
 ### Spectrum
 

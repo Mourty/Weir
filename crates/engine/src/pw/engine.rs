@@ -270,6 +270,7 @@ impl EngineHandle {
             strip_limiters: params.take_strip_limiter_meters().into_iter().collect(),
             compressors: params.take_compressor_meters().into_iter().collect(),
             ducking: params.take_duck_meters().into_iter().collect(),
+            voices: params.take_voice_meters().into_iter().collect(),
         }
     }
 

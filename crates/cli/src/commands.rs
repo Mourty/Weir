@@ -132,6 +132,14 @@ fn strip_patch(a: StripArgs, m: &MixerState) -> Result<StripPatch> {
         hold_ms: a.gate_hold,
         release_ms: a.gate_release,
     };
+    let voice_gate = VoiceGatePatch {
+        enabled: flag(a.voice_gate.as_deref())?,
+        threshold: a.voice_gate_threshold.map(|p| p / 100.0),
+        range_db: a.voice_gate_range,
+        attack_ms: a.voice_gate_attack,
+        hold_ms: a.voice_gate_hold,
+        release_ms: a.voice_gate_release,
+    };
     let denoise = DenoisePatch {
         enabled: flag(a.denoise.as_deref())?,
         amount: a.denoise_amount.map(|p| p / 100.0),
@@ -140,6 +148,7 @@ fn strip_patch(a: StripArgs, m: &MixerState) -> Result<StripPatch> {
             .as_deref()
             .map(parse_suppressor)
             .transpose()?,
+        voice_gate: some_unless_default(voice_gate),
     };
     let limiter = LimiterPatch {
         enabled: flag(a.limiter.as_deref())?,

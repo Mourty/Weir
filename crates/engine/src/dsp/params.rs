@@ -13,7 +13,7 @@ use std::sync::Arc;
 use weir_protocol::{
     db_to_linear, linear_to_db, Bus, BusId, ChannelPosition, Compressor, CompressorMeter, Denoise,
     Gate, GateMeter, Insert, InsertFallback, InsertPoint, Limiter, MixerState, Side, SoloMode,
-    Strip, StripId, StripOrBus, TrackSource,
+    Strip, StripId, StripOrBus, TrackSource, VoiceMeter,
 };
 
 use super::fx::{DenoiseBank, EqParams, FxState, RtDuck};
@@ -321,6 +321,16 @@ impl RtParams {
             .iter()
             .filter(|s| s.ducking.enabled)
             .map(|s| (s.id, s.fx.take_duck_db()))
+            .collect()
+    }
+
+    /// Read what the voice gate hears on every strip with noise suppression
+    /// on, using a suppressor that hears voices, resetting the peaks.
+    pub fn take_voice_meters(&self) -> Vec<(StripId, VoiceMeter)> {
+        self.strips
+            .iter()
+            .filter(|s| s.denoise.enabled && s.denoise.suppressor.hears_voices())
+            .filter_map(|s| Some((s.id, s.denoise_bank.as_ref()?.take_voice_meter())))
             .collect()
     }
 

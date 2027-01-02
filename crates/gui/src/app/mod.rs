@@ -61,7 +61,7 @@ pub(crate) use history::{history_shortcut, HistoryKey};
 
 use crate::appearance;
 use crate::client::{Client, DaemonExit, Shared};
-use crate::fx_window::{CompView, FxTarget, FxWindow, GateView, Section, WindowMeters};
+use crate::fx_window::{CompView, FxTarget, FxWindow, GateView, Section, VoiceView, WindowMeters};
 use crate::patch::CommonPatch;
 use crate::prefs::{Appearance, Prefs, SpectrumView};
 use crate::theme;
@@ -202,6 +202,8 @@ pub struct App {
     fx_windows: Vec<FxWindow>,
     /// What each gated strip's gate is doing, from the meters.
     gate_views: HashMap<StripId, GateView>,
+    /// What each strip's voice gate hears, for its settings.
+    voice_views: HashMap<StripId, VoiceView>,
     /// What each compressed strip's compressor is doing, from the meters.
     comp_views: HashMap<StripId, CompView>,
     /// How far ducking is turning each strip down, in dB, from the meters.
@@ -317,6 +319,7 @@ impl App {
             mix_view: None,
             fx_windows: Vec::new(),
             gate_views: HashMap::new(),
+            voice_views: HashMap::new(),
             comp_views: HashMap::new(),
             duck_views: HashMap::new(),
             clips: HashMap::new(),
@@ -482,6 +485,7 @@ impl App {
             let meters = match w.target {
                 FxTarget::Strip(id) => WindowMeters {
                     gate: self.gate_views.get(&id).copied(),
+                    voice: self.voice_views.get(&id).copied(),
                     comp: self.comp_views.get(&id).copied(),
                     duck: self.duck_views.get(&id).copied(),
                     limiter: self.reductions.get(&w.target).copied(),

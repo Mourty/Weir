@@ -364,6 +364,22 @@ pub fn strip(s: &Strip, st: &FullState) {
             s.denoise.amount * 100.0,
             s.denoise.suppressor.label()
         );
+        let v = &s.denoise.voice_gate;
+        if v.enabled && s.denoise.suppressor.hears_voices() {
+            println!(
+                "  voice gate: opens at {:.0}% sure of a voice, closes to {:.0} dB; attack {} ms, hold {} ms, release {} ms",
+                v.threshold * 100.0,
+                v.range_db,
+                v.attack_ms,
+                v.hold_ms,
+                v.release_ms
+            );
+        } else if v.enabled {
+            println!(
+                "  voice gate: on, but {} can't tell a voice from noise, so it stays open",
+                s.denoise.suppressor.label()
+            );
+        }
         if st.engine.sample_rate != 0 && st.engine.sample_rate != Denoise::SAMPLE_RATE {
             println!(
                 "  note: noise suppression only works at 48000 Hz; the engine runs at {} Hz",
@@ -726,7 +742,8 @@ pub fn eq_presets(presets: &[EqPreset]) {
 }
 
 /// One `meters` notification, on a line or a few: peaks per strip and
-/// bus, and what the limiters, compressors, ducking and gates are doing.
+/// bus, and what the limiters, compressors, ducking, gates and voice gates
+/// are doing.
 pub fn meters(m: &Meters) {
     let fmt = |v: &[f32]| {
         v.iter()
@@ -799,6 +816,20 @@ pub fn meters(m: &Meters) {
             gates.join(", ")
         );
     }
+    line(
+        "voices",
+        m.voices
+            .iter()
+            .map(|(id, v)| {
+                let state = if v.reduction_db > -0.5 {
+                    String::new()
+                } else {
+                    format!(", turning down {:.0} dB", -v.reduction_db)
+                };
+                format!("s{id} {:.0}% voice{state}", v.voice * 100.0)
+            })
+            .collect(),
+    );
 }
 
 /// The hotkeys, what they do, and what is wrong with any of them.

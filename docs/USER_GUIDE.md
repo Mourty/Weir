@@ -367,6 +367,31 @@ more natural. Noise suppression only works when PipeWire runs at 48 kHz,
 which is the usual rate; the window tells you if it is not (see
 [Preferences](#preferences) to hold PipeWire there).
 
+#### The voice gate
+
+Suppression takes out steady noise, but short sounds between your words,
+such as keyboard clicks, a mouse, or a breath, can still come through,
+more so with RNNoise 2017. The **voice gate**, inside the noise
+suppression settings, turns the strip down whenever the suppressor does
+not hear a voice. It is off until you switch it on, so a strip sounds the
+same as before until you do.
+
+It works like the [noise gate](#the-noise-gate), with one difference: the
+noise gate goes by how loud the strip is, the voice gate by whether what it
+hears sounds like a voice. So a loud click does not open it, and a quiet
+word does. Its bar shows how sure the suppressor is, right now, that it
+hears a voice, with the **threshold** as a white line: the gate opens when
+the bar reaches it. The bar is pink while the gate is open and gray while
+it is closed.
+
+1. Switch the voice gate on, and type or click between a few sentences.
+2. If clicks still come through, raise the **threshold**; if the start of
+   quiet words gets cut, lower it. 50% suits most voices.
+
+**Turn down by**, **attack**, **hold** and **release** work as on the
+noise gate. The voice gate needs one of the RNNoise suppressors: WebRTC
+cannot tell a voice from noise, so with it the gate stays open.
+
 ### The noise gate
 
 Silences a strip while it is quieter than a threshold, such as your

@@ -101,6 +101,16 @@ pub struct GateView {
     pub reduction: f32,
 }
 
+/// What the mixer window knows about a strip's voice gate, for its display.
+#[derive(Clone, Copy, Default)]
+pub struct VoiceView {
+    /// How sure the suppressor is that it hears a voice, 0 to 1, falling
+    /// smoothly.
+    pub voice: f32,
+    /// How far the voice gate is turning the strip down, in dB.
+    pub reduction: f32,
+}
+
 /// What the mixer window knows about a strip's compressor, for its display.
 #[derive(Clone, Copy, Default)]
 pub struct CompView {
@@ -116,6 +126,7 @@ pub struct CompView {
 #[derive(Clone, Copy, Default)]
 pub struct WindowMeters {
     pub gate: Option<GateView>,
+    pub voice: Option<VoiceView>,
     pub comp: Option<CompView>,
     /// How far ducking is turning the strip down, in dB.
     pub duck: Option<f32>,
@@ -458,7 +469,7 @@ impl FxWindow {
                         return;
                     };
                     match section {
-                        Denoise => self.denoise_section(ui, strip, state, o),
+                        Denoise => self.denoise_section(ui, strip, state, meters.voice, o),
                         Gate => self.gate_section(ui, strip, meters.gate, o),
                         Comp => self.comp_section(ui, strip, meters.comp, o),
                         Limiter => {

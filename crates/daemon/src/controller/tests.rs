@@ -261,6 +261,31 @@ fn external_effects_go_where_a_strip_or_bus_has_room() {
 }
 
 #[test]
+fn the_voice_gate_is_set_inside_noise_suppression() {
+    let mut r = Rig::new("voicegate");
+    let s = r.ok(
+        "set_strip",
+        json!({"id": "Mic", "denoise": {"enabled": true, "amount": 0.7}}),
+    );
+    // Off until switched on, at its own defaults.
+    assert_eq!(s["denoise"]["amount"], 0.7);
+    assert!(s["denoise"].get("voice_gate").is_none());
+    let s = r.ok(
+        "set_strip",
+        json!({"id": "Mic", "denoise": {"voice_gate": {"enabled": "toggle", "threshold": 7, "hold_ms": 300}}}),
+    );
+    let v = &s["denoise"]["voice_gate"];
+    assert_eq!(v["enabled"], true);
+    assert_eq!(v["threshold"], 1.0, "brought into range");
+    assert_eq!(v["hold_ms"], 300.0);
+    assert_eq!(v["release_ms"], 100.0);
+    assert_eq!(s["denoise"]["amount"], 0.7, "the rest left alone");
+    let h = r.ok("history", json!({}));
+    assert_eq!(h["undo"][0]["label"], "Mic voice gate");
+    assert_eq!(h["undo"][1]["label"], "Mic noise suppression");
+}
+
+#[test]
 fn undo_takes_back_a_fader_drag_as_one_step() {
     let mut r = Rig::new("undo");
     for db in [-1, -2, -3] {

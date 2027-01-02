@@ -3,8 +3,8 @@
 //! Each shows what it is doing right now as well as its settings.
 
 use super::section::{note, section_header, HeaderClick};
-use super::{CompView, FxTarget, FxWindow, GateView, Local, SIDE_W};
-use crate::theme;
+use super::{CompView, FxTarget, FxWindow, GateView, Local, VoiceView, SIDE_W};
+use crate::{theme, widgets};
 use egui::{pos2, vec2, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, Ui};
 use weir_protocol::*;
 
@@ -14,6 +14,7 @@ impl FxWindow {
         ui: &mut Ui,
         strip: &Strip,
         state: &FullState,
+        view: Option<VoiceView>,
         open: &mut bool,
     ) {
         let mut d = self.denoise.as_ref().map_or(strip.denoise, |l| l.value);
@@ -23,6 +24,12 @@ impl FxWindow {
             "off".to_string()
         } else if rate != 0 && rate != Denoise::SAMPLE_RATE {
             format!("not running at {rate} Hz")
+        } else if d.voice_gate.enabled && d.suppressor.hears_voices() {
+            format!(
+                "{:.0}% · {} · voice gate",
+                d.amount * 100.0,
+                d.suppressor.label()
+            )
         } else {
             format!(
                 "{:.0}% · {} · adds {} ms",
@@ -77,6 +84,9 @@ impl FxWindow {
                     d.amount = pct / 100.0;
                 }
             });
+            ui.add_space(6.0);
+            let running = rate == 0 || rate == Denoise::SAMPLE_RATE;
+            voice_gate(ui, &mut d, view.filter(|_| running), running);
             if d.enabled && rate != 0 && rate != Denoise::SAMPLE_RATE {
                 ui.label(
                     RichText::new(format!(
@@ -94,6 +104,7 @@ impl FxWindow {
             );
         }
         if d != before {
+            d.normalize();
             self.denoise = Some(Local::new(d));
         }
     }
@@ -342,6 +353,162 @@ fn gate_controls(ui: &mut Ui, g: &mut Gate) {
             .fixed_decimals(0),
     )
     .on_hover_text("How gradually the gate closes once the hold time is over.");
+}
+
+/// The voice gate, folding inside noise suppression: its switch, what it
+/// hears, and its sliders. `running` is false while suppression cannot run
+/// at the engine's rate.
+fn voice_gate(ui: &mut Ui, d: &mut Denoise, view: Option<VoiceView>, running: bool) {
+    let hears = d.suppressor.hears_voices();
+    let g = &mut d.voice_gate;
+    // What it is doing, in the header.
+    let passing = view.is_some_and(|v| v.reduction > -1.0);
+    let (summary, summary_color) = if !hears {
+        ("needs RNNoise", theme::p().text_dim)
+    } else if !g.enabled {
+        ("off", theme::p().text_dim)
+    } else if !d.enabled {
+        ("noise suppression is off", theme::p().text_dim)
+    } else if !running {
+        ("not running", theme::p().text_dim)
+    } else if view.is_none() {
+        ("waiting for audio", theme::p().text_dim)
+    } else if passing {
+        ("open · a voice is heard", theme::p().ns_on)
+    } else {
+        ("closed · no voice heard", theme::p().text_dim)
+    };
+    let id = ui.make_persistent_id("voice-gate");
+    egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, g.enabled)
+        .show_header(ui, |ui| {
+            ui.label(RichText::new("Voice gate").strong());
+            ui.label(RichText::new(summary).size(11.0).color(summary_color));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_enabled_ui(hears, |ui| {
+                    let tip = "Turns the strip down whenever the suppressor does not hear a \
+                               voice, such as keyboard clicks and breaths between words";
+                    // The section's own switch, smaller.
+                    let on = g.enabled && hears;
+                    let word = if on { "On" } else { "Off" };
+                    if widgets::toggle(ui, word, on, theme::p().ns_on, vec2(36.0, 18.0))
+                        .on_hover_text(tip)
+                        .clicked()
+                    {
+                        g.enabled = !g.enabled;
+                    }
+                });
+            });
+        })
+        .body(|ui| {
+            if !hears {
+                ui.label(
+                    RichText::new(
+                        "The voice gate needs RNNoise: WebRTC can't tell a voice from noise.",
+                    )
+                    .size(11.0)
+                    .color(theme::p().text_dim),
+                );
+            }
+            ui.add_enabled_ui(hears && g.enabled && d.enabled, |ui| {
+                voice_level(ui, *g, view);
+                voice_gate_controls(ui, g);
+            });
+        });
+}
+
+/// The voice gate's sliders, the noise gate's with a threshold in percent.
+fn voice_gate_controls(ui: &mut Ui, g: &mut VoiceGate) {
+    let mut pct = g.threshold * 100.0;
+    if ui
+        .add(
+            egui::Slider::new(&mut pct, 0.0..=100.0)
+                .text("threshold")
+                .suffix(" %")
+                .fixed_decimals(0),
+        )
+        .on_hover_text(
+            "The gate opens when the suppressor is at least this sure it hears a voice. \
+             Raise it to shut out keyboard clicks and other sounds between words; too high \
+             cuts quiet words.",
+        )
+        .changed()
+    {
+        g.threshold = pct / 100.0;
+    }
+    let mut reduce = -g.range_db;
+    if ui
+        .add(
+            egui::Slider::new(&mut reduce, 0.0..=90.0)
+                .text("turn down by")
+                .suffix(" dB")
+                .fixed_decimals(0),
+        )
+        .on_hover_text(
+            "How much quieter the strip gets while the gate is closed. 90 dB is \
+             silence; something like 15 dB only takes the edge off.",
+        )
+        .changed()
+    {
+        g.range_db = -reduce;
+    }
+    ui.add(
+        egui::Slider::new(&mut g.attack_ms, 0.1..=100.0)
+            .logarithmic(true)
+            .text("attack")
+            .suffix(" ms")
+            .max_decimals(1),
+    )
+    .on_hover_text("How quickly the gate opens when you start talking.");
+    ui.add(
+        egui::Slider::new(&mut g.hold_ms, 0.0..=2000.0)
+            .text("hold")
+            .suffix(" ms")
+            .fixed_decimals(0),
+    )
+    .on_hover_text(
+        "How long the gate stays open after the voice stops, so it does not cut \
+         the ends of words.",
+    );
+    ui.add(
+        egui::Slider::new(&mut g.release_ms, 5.0..=3000.0)
+            .logarithmic(true)
+            .text("release")
+            .suffix(" ms")
+            .fixed_decimals(0),
+    )
+    .on_hover_text("How gradually the gate closes once the hold time is over.");
+}
+
+/// How sure the suppressor is that it hears a voice, with the voice gate's
+/// threshold marked: the noise gate's level bar, in percent.
+fn voice_level(ui: &mut Ui, gate: VoiceGate, view: Option<VoiceView>) {
+    let w = ui.available_width().min(SIDE_W);
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 16.0), Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 3, theme::p().track);
+    let x = |t: f32| rect.left() + rect.width() * t.clamp(0.0, 1.0);
+    if let Some(v) = view {
+        let color = if v.reduction > -1.0 {
+            theme::p().ns_on
+        } else {
+            theme::p().text_dim
+        };
+        let bar = Rect::from_min_max(rect.min, pos2(x(v.voice), rect.bottom()));
+        painter.rect_filled(bar, 3, color.gamma_multiply(0.8));
+    }
+    painter.vline(
+        x(gate.threshold),
+        rect.y_range(),
+        Stroke::new(2.0_f32, theme::p().marker),
+    );
+    resp.on_hover_text(match view {
+        Some(v) => format!(
+            "How sure the suppressor is, right now, that it hears a voice: {:.0}%. The white \
+             line is the threshold: below it the gate closes.",
+            v.voice * 100.0
+        ),
+        None => "What the suppressor hears shows here while noise suppression is on.".to_string(),
+    });
 }
 
 /// The compressor's sliders, and whether it sets its own lift.

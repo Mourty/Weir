@@ -134,6 +134,16 @@ fn plan(regs: &[Registration], known: &HashSet<String>, keep: bool) -> Vec<Bound
     out
 }
 
+/// Whether a binding of `count` shortcuts can be sent to a portal that
+/// reports interface `version`. Portals before 1.21 (all version 1) crash
+/// on an empty list: they build it without a type, and GLib aborts
+/// (xdg-desktop-portal commit 149ddcc, first in 1.21.0, which is also the
+/// first to report version 2). Newer ones with an old desktop backend
+/// still say 1, and are only spared a binding they would have taken.
+fn can_bind(count: usize, version: u32) -> bool {
+    count > 0 || version >= 2
+}
+
 /// What the desktop is told by a binding: each shortcut, with its name and
 /// whether it is switched on. Nothing else needs a new binding.
 fn binding(plan: &[Bound]) -> Vec<(&str, &str, bool)> {
@@ -439,7 +449,8 @@ pub async fn run(
                 debug!("closing the old shortcut session: {e}");
             }
         }
-        // Bound even with none, so that the desktop forgets removed ones.
+        // Bound even with none, so that the desktop forgets removed ones,
+        // unless the portal would crash on an empty list (`can_bind`).
         let s = portal
             .create_session(Default::default())
             .await
@@ -472,14 +483,23 @@ pub async fn run(
             })
             .collect();
         let mut problems = BTreeMap::new();
-        match portal
-            .bind_shortcuts(&s, &new, None, Default::default())
-            .await
-            .and_then(|request| request.response())
-        {
-            Ok(bound) => remember(&mut given, bound.shortcuts()),
-            Err(e) if current.is_empty() => debug!("the desktop took no hotkeys: {e}"),
-            Err(e) => {
+        let answer = match can_bind(new.len(), version) {
+            true => Some(
+                portal
+                    .bind_shortcuts(&s, &new, None, Default::default())
+                    .await
+                    .and_then(|request| request.response()),
+            ),
+            false => {
+                debug!("no hotkeys to bind, and this portal cannot take an empty list");
+                None
+            }
+        };
+        match answer {
+            None => {}
+            Some(Ok(bound)) => remember(&mut given, bound.shortcuts()),
+            Some(Err(e)) if current.is_empty() => debug!("the desktop took no hotkeys: {e}"),
+            Some(Err(e)) => {
                 warn!("the desktop did not take the hotkeys: {e}");
                 for b in current.iter().filter(|b| b.enabled) {
                     problems.insert(
@@ -627,6 +647,21 @@ mod tests {
 
     fn id(id: HotkeyId, keys: &str) -> String {
         shortcut_id(id, &KeyCombo::parse(keys).unwrap())
+    }
+
+    #[test]
+    fn an_empty_binding_goes_only_to_a_portal_that_can_take_it() {
+        // No hotkeys, or only switched-off ones the desktop has never
+        // seen (as the examples are), plan an empty binding.
+        let off = reg(1, 0, "Ctrl+Alt+M", false);
+        for regs in [vec![], vec![off]] {
+            let plan = plan(&regs, &HashSet::new(), false);
+            assert!(plan.is_empty());
+            // xdg-desktop-portal before 1.21 (version 1) aborts on it.
+            assert!(!can_bind(plan.len(), 1), "{regs:?}");
+            assert!(can_bind(plan.len(), 2));
+        }
+        assert!(can_bind(1, 1));
     }
 
     #[test]

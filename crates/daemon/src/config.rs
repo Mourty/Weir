@@ -1077,6 +1077,11 @@ mod version_tests {
             .map(|s| s.denoise.suppressor)
             .collect();
         assert_eq!(used, [Suppressor::Rnnoise2017, Suppressor::Rnnoise2017]);
+        // The amount stays as it was, and the voice gate, which came later,
+        // is off.
+        let mic = &cfg.mixer.strips[0].denoise;
+        assert_eq!(mic.amount, 0.8);
+        assert!(!mic.voice_gate.enabled);
         // Saved and read again, they still have it, and a strip added now
         // gets the newest.
         let mut cfg = cfg;

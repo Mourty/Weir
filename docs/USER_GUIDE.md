@@ -362,13 +362,8 @@ Try each while you talk with some noise around you, and keep the one that
 sounds best with your microphone and room. Switching fades from one to the
 other, so it can be done live.
 
-**Threshold** is how sure the suppressor has to be that a frame contains
-speech before it lets it through. Frames below it are silenced after a
-short release, so noise between words goes quiet; lower it to keep quiet
-words, raise it to mute more aggressively. The default, 50%, matches
-Easy Effects' default threshold. RNNoise 2024 and RNNoise 2017 use their network's
-speech detector for this; WebRTC has no speech detector and ignores the
-threshold. Noise suppression only works when PipeWire runs at 48 kHz,
+**Amount** below 100% mixes some of the original back in, which can sound
+more natural. Noise suppression only works when PipeWire runs at 48 kHz,
 which is the usual rate; the window tells you if it is not (see
 [Preferences](#preferences) to hold PipeWire there).
 

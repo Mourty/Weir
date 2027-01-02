@@ -427,24 +427,27 @@ impl Gate {
 pub struct Denoise {
     /// Whether noise suppression works on the strip.
     pub enabled: bool,
-    /// Speech probability below which a frame is gated to silence, from 0
-    /// to 1; default 0.5. The RNNoise suppressors use their network's
-    /// speech probability; WebRTC has none and ignores this. At 0 every
-    /// frame is kept.
-    pub threshold: f32,
+    /// From 0 to 1; default 1, full suppression. Lower values mix some of
+    /// the original back in, which sounds more natural at the cost of
+    /// leaving some noise.
+    pub amount: f32,
     /// Which suppressor does the work. New strips get `rnnoise_2024`. Left
     /// out, it means `rnnoise_2017`: settings saved before there was a
     /// choice had only that one, and they keep it.
     #[serde(default = "Suppressor::before_the_choice")]
     pub suppressor: Suppressor,
+    /// The voice gate, part of noise suppression: off unless switched on.
+    #[serde(default, skip_serializing_if = "VoiceGate::is_default")]
+    pub voice_gate: VoiceGate,
 }
 
 impl Default for Denoise {
     fn default() -> Self {
         Self {
             enabled: false,
-            threshold: 0.5,
+            amount: 1.0,
             suppressor: Suppressor::default(),
+            voice_gate: VoiceGate::OFF,
         }
     }
 }
@@ -455,13 +458,15 @@ impl Denoise {
     pub const SAMPLE_RATE: u32 = 48_000;
 
     /// What a strip or scene saved without noise suppression settings
-    /// means: off, at the default threshold, with the suppressor every
-    /// strip had before there was a choice. Strips and scenes leave these
-    /// settings out when they are exactly this, as they did before.
+    /// means: off, at full amount, with the suppressor every strip had
+    /// before there was a choice, and no voice gate. Strips and scenes
+    /// leave these settings out when they are exactly this, as they did
+    /// before.
     pub const UNWRITTEN: Self = Self {
         enabled: false,
-        threshold: 0.5,
+        amount: 1.0,
         suppressor: Suppressor::Rnnoise2017,
+        voice_gate: VoiceGate::OFF,
     };
 
     /// [`Denoise::UNWRITTEN`], for serde.
@@ -480,11 +485,83 @@ impl Denoise {
         *self == Self::default()
     }
 
-    /// Bring the threshold into range. Returns whether it changed.
+    /// Bring every setting into range. Returns whether anything changed.
     pub fn normalize(&mut self) -> bool {
         let before = *self;
-        self.threshold = finite_or(self.threshold, 0.5).clamp(0.0, 1.0);
+        self.amount = finite_or(self.amount, 1.0).clamp(0.0, 1.0);
+        self.voice_gate.normalize();
         *self != before
+    }
+}
+
+/// How far below the threshold the suppressor's certainty that it hears a
+/// voice must fall before the voice gate starts to close, so that a voice
+/// hovering around the threshold does not make it flutter.
+pub const VOICE_GATE_HYSTERESIS: f32 = 0.1;
+
+/// The voice gate, part of noise suppression: it turns the strip down
+/// whenever the suppressor does not hear a voice, such as the keyboard
+/// clicks and breaths between words that suppression leaves. Unlike the
+/// noise gate, which goes by how loud the strip is, it goes by whether
+/// what it hears sounds like a voice. It needs an RNNoise suppressor:
+/// WebRTC cannot tell a voice from noise, and with it the gate stays open.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct VoiceGate {
+    /// Whether the voice gate works. Off unless switched on.
+    pub enabled: bool,
+    /// How sure the suppressor must be that it hears a voice for the gate
+    /// to open, from 0 to 1; default 0.5. Lower lets quiet words through
+    /// more surely; higher shuts out more of what is not a voice.
+    pub threshold: f32,
+    /// How much quieter the strip gets while the gate is closed, from -90
+    /// to 0 dB; default -90. -90 dB is silence; something like -15 dB only
+    /// takes the edge off.
+    pub range_db: f32,
+    /// How quickly the gate opens once it hears a voice, from 0.1 to 100
+    /// ms; default 2.
+    pub attack_ms: f32,
+    /// How long the gate stays open after the voice stops, so it does not
+    /// cut the ends of words, from 0 to 2000 ms; default 150.
+    pub hold_ms: f32,
+    /// How gradually the gate closes once the hold time is over, from 5 to
+    /// 3000 ms; default 100.
+    pub release_ms: f32,
+}
+
+impl VoiceGate {
+    /// Switched off, with the settings it starts from when switched on.
+    pub const OFF: Self = Self {
+        enabled: false,
+        threshold: 0.5,
+        range_db: -90.0,
+        attack_ms: 2.0,
+        hold_ms: 150.0,
+        release_ms: 100.0,
+    };
+
+    /// Whether every setting is at its default.
+    pub fn is_default(&self) -> bool {
+        *self == Self::OFF
+    }
+
+    /// Bring every setting into range. Returns whether anything changed.
+    pub fn normalize(&mut self) -> bool {
+        let before = *self;
+        let d = Self::OFF;
+        self.threshold = finite_or(self.threshold, d.threshold).clamp(0.0, 1.0);
+        self.range_db =
+            finite_or(self.range_db, d.range_db).clamp(GATE_RANGE_MIN_DB, GATE_RANGE_MAX_DB);
+        self.attack_ms = finite_or(self.attack_ms, d.attack_ms).clamp(0.1, 100.0);
+        self.hold_ms = finite_or(self.hold_ms, d.hold_ms).clamp(0.0, 2000.0);
+        self.release_ms = finite_or(self.release_ms, d.release_ms).clamp(5.0, 3000.0);
+        *self != before
+    }
+}
+
+impl Default for VoiceGate {
+    fn default() -> Self {
+        Self::OFF
     }
 }
 
@@ -538,9 +615,10 @@ impl Suppressor {
         }
     }
 
-    /// Whether this suppressor has a speech detector for the noise
-    /// suppression threshold: the RNNoise suppressors do, WebRTC does not.
-    pub const fn uses_threshold(self) -> bool {
+    /// Whether this suppressor tells how likely it is that it hears a
+    /// voice, which the voice gate needs: the RNNoise suppressors do,
+    /// WebRTC does not.
+    pub const fn hears_voices(self) -> bool {
         !matches!(self, Self::Webrtc)
     }
 

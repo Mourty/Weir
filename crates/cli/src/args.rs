@@ -450,14 +450,36 @@ pub struct StripArgs {
     /// Noise suppression on or off.
     #[arg(long)]
     pub denoise: Option<String>,
-    /// Speech detection threshold, 0 to 100 percent.
+    /// How much noise suppression to apply, 0 to 100 percent.
     #[arg(long)]
-    pub denoise_threshold: Option<f32>,
+    pub denoise_amount: Option<f32>,
     /// Which noise suppressor: rnnoise-2024 (the strongest, and new
     /// strips' default), rnnoise-2017 (what strips had before there was a
     /// choice) or webrtc (the lightest).
     #[arg(long, value_name = "SUPPRESSOR")]
     pub denoise_with: Option<String>,
+    /// The voice gate, part of noise suppression, on or off: it turns the
+    /// strip down whenever the suppressor does not hear a voice.
+    #[arg(long)]
+    pub voice_gate: Option<String>,
+    /// How sure the suppressor must be that it hears a voice for the voice
+    /// gate to open, 0 to 100 percent.
+    #[arg(long)]
+    pub voice_gate_threshold: Option<f32>,
+    /// How far the voice gate turns the strip down when closed, in dB (-90
+    /// to 0).
+    #[arg(long)]
+    pub voice_gate_range: Option<f32>,
+    /// How quickly the voice gate opens, in milliseconds.
+    #[arg(long)]
+    pub voice_gate_attack: Option<f32>,
+    /// How long the voice gate stays open after the voice stops, in
+    /// milliseconds.
+    #[arg(long)]
+    pub voice_gate_hold: Option<f32>,
+    /// How gradually the voice gate closes, in milliseconds.
+    #[arg(long)]
+    pub voice_gate_release: Option<f32>,
     /// A color: a name (orange, red, yellow, green, teal, blue, purple,
     /// pink, gray), "#rrggbb", or "none".
     #[arg(long)]

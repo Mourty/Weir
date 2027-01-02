@@ -29,6 +29,7 @@ const CAPABILITIES: &[&str] = &[
     "eq",
     "gate",
     "denoise",
+    "voice_gate",
     "compressor",
     "ducking",
     "limiter",

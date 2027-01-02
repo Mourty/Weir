@@ -94,6 +94,9 @@ pub(super) fn undo_step(req: &Request, m: &MixerState) -> Option<Step> {
                 ["subwoofer", "upmix"] => format!("{name} upmix"),
                 ["eq"] => format!("{name} equalizer"),
                 ["gate"] => format!("{name} gate"),
+                ["denoise"] if paths.iter().all(|p| p == "denoise.voice_gate") => {
+                    format!("{name} voice gate")
+                }
                 ["denoise"] => format!("{name} noise suppression"),
                 ["compressor"] => format!("{name} compressor"),
                 ["limiter"] => format!("{name} limiter"),

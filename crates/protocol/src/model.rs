@@ -846,7 +846,7 @@ impl Strip {
         fix(self.gate.normalize(), "had gate settings out of range");
         fix(
             self.denoise.normalize(),
-            "had a noise suppression threshold out of range",
+            "had noise suppression settings out of range",
         );
         fix(
             self.compressor.normalize(),
@@ -1481,6 +1481,11 @@ pub struct Meters {
     /// or less), at its lowest since the previous message.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ducking: BTreeMap<StripId, f32>,
+    /// What each strip's voice gate hears and does. Only strips with noise
+    /// suppression on, using a suppressor that hears voices, are listed,
+    /// whether their voice gate is on or not.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub voices: BTreeMap<StripId, VoiceMeter>,
 }
 
 impl Meters {
@@ -1522,6 +1527,11 @@ impl Meters {
             let e = self.ducking.entry(*k).or_insert(*v);
             *e = e.min(*v);
         }
+        for (k, v) in &later.voices {
+            let e = self.voices.entry(*k).or_insert(*v);
+            e.voice = e.voice.max(v.voice);
+            e.reduction_db = v.reduction_db;
+        }
     }
 }
 
@@ -1545,6 +1555,18 @@ pub struct GateMeter {
     pub level_db: f32,
     /// How far the gate is turning the strip down right now, in dB: 0 when
     /// open, down to the gate's range when closed.
+    pub reduction_db: f32,
+}
+
+/// A voice gate's view of things, for setting its threshold.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct VoiceMeter {
+    /// How sure the noise suppressor was that it heard a voice, at most,
+    /// since the previous meter message, from 0 to 1. The voice gate opens
+    /// when this reaches its threshold.
+    pub voice: f32,
+    /// How far the voice gate is turning the strip down right now, in dB:
+    /// 0 when open or switched off, down to its range when closed.
     pub reduction_db: f32,
 }
 
@@ -1817,8 +1839,7 @@ mod tests {
         use super::*;
         use crate::fx::{Denoise, Suppressor};
         // Older Weir wrote noise suppression only when it was not at its
-        // default, and never named a suppressor. Its old `amount` field is
-        // ignored; the threshold takes its new default.
+        // default, never named a suppressor, and had no voice gate.
         let silent: Strip = serde_json::from_value(serde_json::json!({
             "id": 1, "name": "Mic", "kind": "hardware", "layout": "mono",
         }))
@@ -1832,7 +1853,8 @@ mod tests {
         .unwrap();
         assert_eq!(on.denoise.suppressor, Suppressor::Rnnoise2017);
         assert!(on.denoise.enabled);
-        assert_eq!(on.denoise.threshold, 0.5);
+        assert_eq!(on.denoise.amount, 0.8);
+        assert!(!on.denoise.voice_gate.enabled);
         // And saved again, they read back the same.
         for s in [silent, on] {
             let back: Strip = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();

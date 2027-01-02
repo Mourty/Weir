@@ -141,6 +141,21 @@ fn patch_lines(step: &HotkeyStep, obj: &Value, name: &str, mic: bool, out: &mut 
                     }
                     _ => {}
                 }
+                // The voice gate, inside noise suppression, has a switch of
+                // its own.
+                fn voice_gate(v: &Value) -> Option<&Value> {
+                    v.get("denoise")?.get("voice_gate")
+                }
+                if other == "denoise"
+                    && voice_gate(&step.params).is_some_and(|v| v.get("enabled").is_some())
+                {
+                    if let Some(on) = voice_gate(obj)
+                        .map_or(Some(false), |v| v.get("enabled").and_then(Value::as_bool))
+                    {
+                        let on = if on { "on" } else { "off" };
+                        out.push(Line::Text("weir", format!("{name}: voice gate {on}")));
+                    }
+                }
             }
         }
     }
@@ -428,6 +443,8 @@ mod tests {
         music.routes.insert(3);
         let mut mic = Strip::new(1, "Mic", StripKind::Hardware, ChannelLayout::Mono);
         mic.mute = true;
+        mic.denoise.enabled = true;
+        mic.denoise.voice_gate.enabled = true;
         MixerState {
             strips: vec![mic, music],
             buses: vec![Bus::new(
@@ -496,6 +513,34 @@ mod tests {
                 percent: 1,
                 text: "Music: -60 dB".into()
             })
+        );
+    }
+
+    #[test]
+    fn the_voice_gate_has_its_own_words() {
+        let step = |p: Value| popup(&[("set_strip", p)]);
+        assert_eq!(
+            step(json!({"id": 1, "denoise": {"voice_gate": {"enabled": "toggle"}}})),
+            Some(Popup::Text {
+                icon: "weir",
+                text: "Mic: voice gate on".into()
+            })
+        );
+        assert_eq!(
+            step(json!({"id": 1, "denoise": {"enabled": "toggle"}})),
+            Some(Popup::Text {
+                icon: "weir",
+                text: "Mic: noise suppression on".into()
+            }),
+            "switching suppression alone says nothing of the voice gate"
+        );
+        assert_eq!(
+            step(json!({"id": 2, "denoise": {"voice_gate": {"enabled": true}}})),
+            Some(Popup::Text {
+                icon: "weir",
+                text: "Music: voice gate off".into()
+            }),
+            "read from the mixer after"
         );
     }
 

@@ -118,7 +118,7 @@ are. It prints the strip as it is afterwards.
 | Option | |
 |---|---|
 | `--denoise on\|off` | Noise suppression, for voices. |
-| `--denoise-threshold PERCENT` | Speech detection threshold, 0 to 100. Frames with a lower speech probability are silenced; default 50. |
+| `--denoise-amount PERCENT` | How much, 0 to 100. |
 | `--denoise-with SUPPRESSOR` | Which suppressor: `rnnoise-2024` (the strongest, and new strips' default), `rnnoise-2017` (what strips had before there was a choice) or `webrtc` (the lightest). |
 | `--gate on\|off` | The noise gate: silences the strip while it is quiet. |
 | `--gate-threshold DB` | The gate opens above this level, -90 to 0. |
@@ -161,7 +161,7 @@ weirctl strip Browser --name Chat
 weirctl strip Mic --clip-clear-after 5     # the CLIP light goes out by itself
 weirctl strip Mic --device alsa_input.usb-Blue_Yeti-00.analog-stereo
 weirctl strip Mic --denoise on --gate on --gate-threshold -40
-weirctl strip Mic --denoise-with webrtc --denoise-threshold 60
+weirctl strip Mic --denoise-with webrtc --denoise-amount 80
 weirctl strip Mic --comp on --comp-threshold -24 --comp-ratio 4 --comp-lift auto
 weirctl strip Music --limiter on --limiter-ceiling -12
 weirctl strip Music --duck on --duck-when Mic --duck-in B1 --duck-by 12

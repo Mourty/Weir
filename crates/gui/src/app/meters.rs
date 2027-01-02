@@ -30,6 +30,8 @@ const OVER_CLIP_DB: f32 = 0.01;
 /// How fast the limiter's and compressor's gain reduction displays recover,
 /// in dB per second.
 const REDUCTION_RECOVERY: f32 = 20.0;
+/// How fast the voice gate's display falls, in its 0 to 1 scale per second.
+const VOICE_FALL: f32 = 3.0;
 /// How quickly the live number follows the level, in seconds to cover
 /// most of the way: quick to rise, so a loud moment shows, a little slower
 /// to fall, so the number can be read, and both far quicker than the peak
@@ -261,6 +263,12 @@ impl App {
             view.level = view.level.max(g.level_db);
             view.reduction = g.reduction_db;
         }
+        self.voice_views.retain(|id, _| m.voices.contains_key(id));
+        for (id, v) in &m.voices {
+            let view = self.voice_views.entry(*id).or_default();
+            view.voice = view.voice.max(v.voice);
+            view.reduction = v.reduction_db;
+        }
     }
 
     /// Move every display on by `dt` seconds.
@@ -270,6 +278,10 @@ impl App {
         }
         for view in self.gate_views.values_mut() {
             view.level = (view.level - METER_FALL * dt).max(METER_FLOOR_DB);
+        }
+        for view in self.voice_views.values_mut() {
+            // Over about a third of a second from sure to not at all.
+            view.voice = (view.voice - VOICE_FALL * dt).max(0.0);
         }
         for shown in self.reductions.values_mut() {
             *shown = (*shown + REDUCTION_RECOVERY * dt).min(0.0);

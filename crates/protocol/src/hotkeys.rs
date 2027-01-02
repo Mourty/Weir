@@ -589,6 +589,29 @@ fn patch_words(p: &Value) -> Vec<String> {
                 out.push(format!("delay {} ms {way}", plain(d.abs())));
             }
             "name" => out.push(format!("rename to {}", v.as_str().unwrap_or("?"))),
+            // The voice gate, inside noise suppression, has a switch of its
+            // own.
+            "denoise" if v.get("voice_gate").is_some() => {
+                let mut rest = v.clone();
+                if let Some(o) = rest.as_object_mut() {
+                    o.remove("voice_gate");
+                }
+                if rest.as_object().is_some_and(|o| !o.is_empty()) {
+                    out.extend(patch_words(&serde_json::json!({ "denoise": rest })));
+                }
+                let gate = &v["voice_gate"];
+                out.push(match gate.get("enabled") {
+                    Some(on) => {
+                        let words = switch(on, "voice gate on", "voice gate off", "the voice gate");
+                        if gate.as_object().is_some_and(|o| o.len() > 1) {
+                            format!("{words}, with new settings")
+                        } else {
+                            words
+                        }
+                    }
+                    None => "voice gate settings".into(),
+                });
+            }
             _ => match (effect_name(k), v.get("enabled")) {
                 (Some(effect), Some(on)) => {
                     let words = switch(
@@ -780,6 +803,20 @@ mod tests {
         assert_eq!(
             d("set_strip", json!({"id": 1, "gate": {"enabled": true}})),
             "Mic: noise gate on"
+        );
+        assert_eq!(
+            d(
+                "set_strip",
+                json!({"id": 1, "denoise": {"voice_gate": {"enabled": "toggle"}}})
+            ),
+            "Mic: switch the voice gate on or off"
+        );
+        assert_eq!(
+            d(
+                "set_strip",
+                json!({"id": 1, "denoise": {"enabled": true, "voice_gate": {"threshold": 0.7}}})
+            ),
+            "Mic: noise suppression on, voice gate settings"
         );
         assert_eq!(
             d("set_bus", json!({"id": 3, "delay_ms": 180})),

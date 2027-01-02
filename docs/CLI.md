@@ -120,6 +120,10 @@ are. It prints the strip as it is afterwards.
 | `--denoise on\|off` | Noise suppression, for voices. |
 | `--denoise-amount PERCENT` | How much, 0 to 100. |
 | `--denoise-with SUPPRESSOR` | Which suppressor: `rnnoise-2024` (the strongest, and new strips' default), `rnnoise-2017` (what strips had before there was a choice) or `webrtc` (the lightest). |
+| `--voice-gate on\|off` | The voice gate, part of noise suppression: turns the strip down whenever the suppressor does not hear a voice. Needs an RNNoise suppressor. |
+| `--voice-gate-threshold PERCENT` | How sure the suppressor must be that it hears a voice for the gate to open, 0 to 100; default 50. |
+| `--voice-gate-range DB` | How far the voice gate turns the strip down when closed, -90 to 0. |
+| `--voice-gate-attack MS`, `--voice-gate-hold MS`, `--voice-gate-release MS` | How quickly it opens, how long it stays open after the voice stops, how gradually it closes. |
 | `--gate on\|off` | The noise gate: silences the strip while it is quiet. |
 | `--gate-threshold DB` | The gate opens above this level, -90 to 0. |
 | `--gate-range DB` | How far it turns the strip down when closed, -90 (silence) to 0. |
@@ -162,6 +166,7 @@ weirctl strip Mic --clip-clear-after 5     # the CLIP light goes out by itself
 weirctl strip Mic --device alsa_input.usb-Blue_Yeti-00.analog-stereo
 weirctl strip Mic --denoise on --gate on --gate-threshold -40
 weirctl strip Mic --denoise-with webrtc --denoise-amount 80
+weirctl strip Mic --voice-gate on --voice-gate-threshold 60
 weirctl strip Mic --comp on --comp-threshold -24 --comp-ratio 4 --comp-lift auto
 weirctl strip Music --limiter on --limiter-ceiling -12
 weirctl strip Music --duck on --duck-when Mic --duck-in B1 --duck-by 12

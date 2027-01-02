@@ -221,8 +221,8 @@ you sent them.
 | [User guide](docs/USER_GUIDE.md) | Everything in the window: routing, effects, surround, setups and scenes, hotkeys, export and import, preferences, and what to do when something is wrong. |
 | [weirctl](docs/CLI.md) | The command line, for scripts and anything else that can run a command. |
 | [Control protocol](docs/API.md) | For Stream Deck plugins, scripts and anything else, with examples in the shell, Python and JavaScript. Ready-made clients are in [examples](examples/). |
-| [How Weir works](docs/ARCHITECTURE.md) | The design, for the curious and for contributors. |
-| [Contributing](CONTRIBUTING.md) | Building, testing without a sound card, and the rules the code follows. |
+| [How Weir works](docs/ARCHITECTURE.md) | The design, for the curious and for anyone working on a fork. |
+| [Contributing](CONTRIBUTING.md) | How reports and ideas reach Weir; building, testing without a sound card, and the rules the code follows. |
 
 ## Weir and Voicemeeter
 
@@ -254,6 +254,16 @@ Sound hardware varies endlessly, so reports of how Weir does with yours,
 good or bad, are very welcome. **Report a problem…** in Weir's About
 window, in the **…** menu, opens a report on GitHub with the details it
 needs already filled in; see also [Contributing](CONTRIBUTING.md).
+
+## Reports, ideas and code
+
+Bug reports and ideas are what keep Weir improving, and they are welcome
+as [issues](https://github.com/Mourty/Weir/issues). Code is not: Weir is
+open source but not open to contributions. Changes come only from its
+maintainer and people they invite, and pull requests from anyone else are
+closed without review. Weir's license lets you fork it and share your own
+version under the same license.
+[Contributing](CONTRIBUTING.md) says more.
 
 ## AI Notice
 

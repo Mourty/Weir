@@ -43,7 +43,7 @@ libspa-sys = "0.10"
 pipewire-sys = "0.10"
 # glow, as before 0.34 made wgpu the default: the vsync and hidden-window
 # behavior Weir relies on was worked out with it (see gui/src/main.rs).
-eframe = { version = "0.37", default-features = false, features = [
+eframe = { version = "0.38", default-features = false, features = [
     "accesskit", "clipboard", "default_fonts", "glow", "links", "persistence",
     "system_fonts", "wayland", "x11",
 ] }
@@ -51,7 +51,7 @@ eframe = { version = "0.37", default-features = false, features = [
 # and naming features above does not: among them the title bar that GNOME
 # leaves to each window on Wayland.
 winit = "0.30.13"
-egui = "0.37"
+egui = "0.38"
 dirs = "7"
 ksni = "0.3"
 libc = "0.2"

@@ -27,7 +27,7 @@
     <ul>
       <li>As many strips and buses as you need, each a device other programs can choose</li>
       <li>A separate mix for every output, so a strip can be louder in your headphones than on your stream</li>
-      <li>Noise suppression, a noise gate, a compressor and a 16-band equalizer for voices</li>
+      <li>Noise suppression with a voice gate, a noise gate, a compressor and a 16-band equalizer for voices</li>
       <li>Ducking, which turns the music down while you talk, and a safety limiter on every output and any strip</li>
       <li>Surround sound up to 7.1</li>
       <li>External effects: send a strip or bus through another program, such as Carla, and back</li>
@@ -70,6 +70,16 @@
   </provides>
 
   <releases>
+    <release version="1.6.0" date="2027-01-02">
+      <description>
+        <p>A voice gate in noise suppression, a fix for hotkeys on older desktops, and security updates.</p>
+        <ul>
+          <li>Noise suppression has a voice gate: it turns the strip down whenever the suppressor does not hear a voice, such as keyboard clicks and breaths between words, with the noise gate's controls. It is off until switched on. Based on alexgrist's work.</li>
+          <li>Hotkeys no longer make an older desktop shortcut service (before xdg-desktop-portal 1.21, as on Kubuntu 24.04) crash again and again when there are no hotkeys, or none switched on. Reported by KaKi87.</li>
+          <li>The libraries Weir is built from are up to date, with security fixes in the one it uses to talk to the desktop.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.5.0" date="2026-12-14">
       <description>
         <p>A safety limiter on strips, CLIP lights you can set, a choice of noise suppressors, and the system's default output and microphone in Weir.</p>

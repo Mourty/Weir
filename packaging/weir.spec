@@ -29,7 +29,7 @@
 %global cargo_flags --release --locked
 
 Name:           weir
-Version:        1.5.0
+Version:        1.6.0
 Release:        %{?_release}%{!?_release:1}%{?dist}
 Summary:        Voicemeeter-style audio mixer for PipeWire
 
@@ -101,6 +101,17 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/io.github.mour
 %doc %{_datadir}/doc/%{name}/docs/
 
 %changelog
+* Sat Jan 02 2027 Mourty <Mourt2@proton.me> - 1.6.0-1
+- Noise suppression has a voice gate: it turns the strip down whenever
+  the suppressor does not hear a voice, such as keyboard clicks and
+  breaths between words, with the noise gate's controls. It is off
+  until switched on. Based on alexgrist's work.
+- Hotkeys no longer make an older desktop shortcut service (before
+  xdg-desktop-portal 1.21, as on Kubuntu 24.04) crash again and again
+  when there are no hotkeys, or none switched on. Reported by KaKi87.
+- The libraries Weir is built from are up to date, with security fixes
+  in the one it uses to talk to the desktop.
+
 * Mon Dec 14 2026 Mourty <Mourt2@proton.me> - 1.5.0-1
 - Strips can have a safety limiter too, as buses do: it holds one loud
   source down, such as a game or a browser tab, without turning down
